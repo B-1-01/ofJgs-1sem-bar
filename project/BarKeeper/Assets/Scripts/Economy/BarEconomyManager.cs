@@ -13,24 +13,32 @@ public struct RecipePriceOverride : INetworkSerializable, IEquatable<RecipePrice
 {
     public FixedString64Bytes RecipeId;
     public float Price;
-    private float MaxPrice;
+    public float MaxPrice;
 
-    public RecipePriceOverride(FixedString64Bytes recipeId, float price)
+    public RecipePriceOverride(FixedString64Bytes recipeId, float price, float basePrice)
     {
         RecipeId = recipeId;
         Price = price;
-        MaxPrice += price*0.2;
+        MaxPrice = Mathf.Round(basePrice * 1.2f * 100f) / 100f;
     }
 
     public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
     {
         serializer.SerializeValue(ref RecipeId);
         serializer.SerializeValue(ref Price);
+        serializer.SerializeValue(ref MaxPrice);
     }
 
     public bool Equals(RecipePriceOverride other)
     {
-        return RecipeId.Equals(other.RecipeId) && Mathf.Approximately(Price, other.Price);
+        return RecipeId.Equals(other.RecipeId) &&
+               Mathf.Approximately(Price, other.Price) &&
+               Mathf.Approximately(MaxPrice, other.MaxPrice);
+    }
+
+    public bool CheckValueRestriction()
+    {
+        return Price <= MaxPrice;
     }
 }
 
@@ -211,18 +219,31 @@ public class BarEconomyManager : NetworkBehaviour
         }
 
         float sanitizedPrice = SanitizePrice(newPrice);
+        DrinkRecipeDefinition recipe = orderManager != null ? orderManager.FindRecipeById(recipeId) : null;
+        float basePrice = recipe != null ? SanitizePrice(recipe.DefaultPrice) : sanitizedPrice;
+
+        RecipePriceOverride updatedOverride = new(key, sanitizedPrice, basePrice);
+
+        if (!updatedOverride.CheckValueRestriction())
+        {
+            Debug.LogWarning(
+                $"[Economy] Rejected price override | Recipe: {recipeId} | " +
+                $"Price {sanitizedPrice:0.00}€ exceeds max {updatedOverride.MaxPrice:0.00}€.",
+                this);
+            return false;
+        }
 
         for (int i = 0; i < recipePriceOverrides.Count; i++)
         {
             if (recipePriceOverrides[i].RecipeId.Equals(key))
             {
-                recipePriceOverrides[i] = new RecipePriceOverride(key, sanitizedPrice);
+                recipePriceOverrides[i] = updatedOverride;
                 Debug.Log($"[Economy] Updated price override | Recipe: {recipeId} | Price: {sanitizedPrice:0.00}€", this);
                 return true;
             }
         }
 
-        recipePriceOverrides.Add(new RecipePriceOverride(key, sanitizedPrice));
+        recipePriceOverrides.Add(updatedOverride);
         Debug.Log($"[Economy] Added price override | Recipe: {recipeId} | Price: {sanitizedPrice:0.00}€", this);
         return true;
     }
