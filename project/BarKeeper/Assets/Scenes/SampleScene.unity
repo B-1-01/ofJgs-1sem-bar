@@ -4735,6 +4735,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BarDayManager
   ShowTopMostFoldoutHeaderGroup: 1
   customerSpawner: {fileID: 1057131453}
+  orderManager: {fileID: 635462618}
+  economyManager: {fileID: 247203419}
   startingDay: 1
   serviceDuration: 1200
   closingDuration: 30
