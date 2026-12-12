@@ -33,6 +33,10 @@ public class CustomerNPC : NetworkBehaviour
     [SerializeField, Min(0.1f)]
     private float departureDelay = 3f;
 
+    // Tempo que ele fica
+    [SerializeField, Min(1f)]
+    private float maxReturnDuration = 20f;
+
     [Header("Order Patience (Seconds)")]
     [SerializeField, Min(0.1f)]
     private float pickupPatience = 60f;
@@ -140,6 +144,7 @@ public class CustomerNPC : NetworkBehaviour
     {
         pickupPatience = Mathf.Max(0.1f, pickupPatience);
         deliveryPatience = Mathf.Max(0.1f, deliveryPatience);
+        maxReturnDuration = Mathf.Max(1f, maxReturnDuration);
     }
 
     /// <summary>
@@ -362,6 +367,7 @@ public class CustomerNPC : NetworkBehaviour
         else if (newStatus == OrderStatus.Completed)
         {
             StopPatienceTimer();
+            StopArrivalMovement();
 
             if (departureCoroutine == null)
                 departureCoroutine = StartCoroutine(ConsumeAndLeave());
@@ -369,6 +375,7 @@ public class CustomerNPC : NetworkBehaviour
         else if(newStatus == OrderStatus.Rejected || newStatus == OrderStatus.Cancelled)
         {
             StopPatienceTimer();
+            StopArrivalMovement();
 
             if (departureCoroutine == null)
                 departureCoroutine = StartCoroutine(LeaveAfterDelay());
@@ -783,15 +790,33 @@ public class CustomerNPC : NetworkBehaviour
     }
 
     /// <summary>
+    /// Stops any ongoing arrival movement so it cannot interfere with departure.
+    /// </summary>
+    private void StopArrivalMovement()
+    {
+        if (movementCoroutine != null)
+        {
+            StopCoroutine(movementCoroutine);
+            movementCoroutine = null;
+        }
+
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.isStopped = true;
+            agent.ResetPath();
+        }
+    }
+
+    /// <summary>
     /// Customer returns to spawn after a configurable delay.
     /// </summary>
     private IEnumerator LeaveAfterDelay()
     {
         yield return new WaitForSeconds(departureDelay);
 
-        departureCoroutine = null;
-
         yield return StartCoroutine(ReturnToSpawn());
+
+        departureCoroutine = null;
     }
 
     /// <summary>
@@ -803,13 +828,15 @@ public class CustomerNPC : NetworkBehaviour
 
         yield return new WaitForSeconds(consumptionTime);
 
-        departureCoroutine = null;
-
         yield return StartCoroutine(ReturnToSpawn());
+
+        departureCoroutine = null;
     }
 
     private IEnumerator ReturnToSpawn()
     {
+        StopArrivalMovement();
+
         if(!IsServer || agent == null || !agent.enabled)
         {
             DespawnCustomer();
@@ -853,8 +880,18 @@ public class CustomerNPC : NetworkBehaviour
             yield break;
         }
 
-        while(agent.enabled && agent.isOnNavMesh && agent.remainingDistance > agent.stoppingDistance)
+        float elapsed = 0f;
+
+        while (agent.enabled && agent.isOnNavMesh && agent.remainingDistance > agent.stoppingDistance)
         {
+            elapsed += Time.deltaTime;
+
+            if (elapsed >= maxReturnDuration)
+            {
+                Debug.LogWarning($"[CustomerNPC] Customer {customerId} timed out returning to spawn. Despawning.", this);
+                break;
+            }
+
             yield return null;
         }
 
