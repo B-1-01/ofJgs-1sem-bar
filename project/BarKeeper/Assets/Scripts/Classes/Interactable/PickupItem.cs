@@ -10,6 +10,8 @@ public class PickupItem : Interactable
 {
     private const ulong NoHolder = ulong.MaxValue;
 
+    [Min(0f)][SerializeField] private float weight = 0f;
+
     // Guarda o ID do jogador que tem o objeto (apenas o Servidor pode alterar)
     private readonly NetworkVariable<ulong> holderClientId = new(
         NoHolder,
@@ -24,6 +26,7 @@ public class PickupItem : Interactable
 
     public bool IsHeld => holderClientId.Value != NoHolder;
     public bool IsHeldBy(ulong clientId) => holderClientId.Value == clientId;
+    public virtual float Weight => weight;
 
     protected override void Awake()
     {
