@@ -5,8 +5,6 @@ using UnityEngine.InputSystem;
 public class CocktailPrepStation : Station
 {
     [Header("Cocktail Station Setup")]
-    [SerializeField] private Transform glassRestPoint;
-    [SerializeField] private float detectionRadius = 0.35f;
     [SerializeField] private bool requireEmptyHands = false;
     [SerializeField] private LayerMask ingredientLayer = ~0;
 
@@ -36,7 +34,8 @@ public class CocktailPrepStation : Station
             return false;
 
         CheckForGlassOnRestPoint();
-        return HasGlass;
+
+        return HasGlass && currentGlass.CanPrepare;
     }
 
     private void CheckForGlassOnRestPoint()
@@ -47,7 +46,7 @@ public class CocktailPrepStation : Station
         foreach (var hit in hits)
         {
             DrinkContainer glass = hit.GetComponentInParent<DrinkContainer>();
-            if (glass != null && !glass.IsHeld)
+            if (glass != null && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
             {
                 currentGlass = glass;
                 if (IsServer)
@@ -93,20 +92,43 @@ public class CocktailPrepStation : Station
 
     protected override void Update()
     {
-        // base.Update() handles Q / E station exit
         base.Update();
 
         if (!isUsingStationLocally)
             return;
 
         if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
             currentGlass = netObj.GetComponent<DrinkContainer>();
+        }
 
         if (currentGlass == null)
+        {
+            SetDirtyGlassFeedback(false);
+            ClearHoveredSource();
             return;
+        }
+
+        SetDirtyGlassFeedback(currentGlass.IsDirty);
+
+        if (!currentGlass.CanPrepare || currentGlass.IsHeld)
+        {
+            ClearHoveredSource();
+            return;
+        }
+
+        // Discard the drink before processing other preparation inputs.
+        if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        {
+            mixProgress = 0f;
+            currentGlass.SetLocalMixPreview(0f);
+
+            RequestEmptyGlassRpc();
+            return;
+        }
 
         HandleIngredientSelectionAndPouring();
-        HandleMixingAndReset();
+        HandleMixing();
     }
 
     private void HandleIngredientSelectionAndPouring()
@@ -170,43 +192,43 @@ public class CocktailPrepStation : Station
         }
     }
 
-    private void HandleMixingAndReset()
+    private void HandleMixing()
     {
         if (Keyboard.current == null)
             return;
 
-        // Hold [SPACE] to mix the cocktail
+        // Hold [SPACE] to mix the cocktail.
         if (Keyboard.current.spaceKey.isPressed && !currentGlass.IsEmpty && !currentGlass.IsMixed)
         {
             mixProgress = Mathf.Clamp01(mixProgress + (Time.deltaTime / Mathf.Max(0.1f, mixDurationSeconds)));
+
             currentGlass.SetLocalMixPreview(mixProgress);
 
             if (mixProgress >= 1f)
             {
                 RequestMixGlassRpc();
+
                 Debug.Log("[CocktailStation] Cocktail mixed!");
             }
-        }
-
-        // Press [R] to empty the glass and start over
-        if (Keyboard.current.rKey.wasPressedThisFrame)
-        {
-            mixProgress = 0f;
-            currentGlass.SetLocalMixPreview(0f);
-            RequestEmptyGlassRpc();
         }
     }
 
     [Rpc(SendTo.Server)]
-    private void RequestAddIngredientRpc(IngredientType ingredient, float amountMl)
+    private void RequestAddIngredientRpc(IngredientType ingredient, float amountMl, RpcParams rpcParams = default)
     {
-        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
-            currentGlass = netObj.GetComponent<DrinkContainer>();
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
 
-        if (currentGlass == null || currentGlass.IsFull)
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
+            currentGlass = netObj.GetComponent<DrinkContainer>();
+        }
+
+        if (currentGlass == null || currentGlass.IsFull || currentGlass.IsHeld || !currentGlass.CanPrepare)
             return;
 
         float remainingCapacity = Mathf.Max(0f, currentGlass.MaxCapacityMl - currentGlass.TotalVolume);
+
         float clampedAmount = Mathf.Min(amountMl, remainingCapacity);
 
         if (clampedAmount > 0f)
@@ -214,23 +236,35 @@ public class CocktailPrepStation : Station
     }
 
     [Rpc(SendTo.Server)]
-    private void RequestMixGlassRpc()
+    private void RequestMixGlassRpc(RpcParams rpcParams = default)
     {
-        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
-            currentGlass = netObj.GetComponent<DrinkContainer>();
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
 
-        if (currentGlass != null && !currentGlass.IsEmpty)
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
+            currentGlass = netObj.GetComponent<DrinkContainer>();
+        }
+
+        if (currentGlass != null && !currentGlass.IsEmpty && !currentGlass.IsHeld && currentGlass.CanPrepare)
+        {
             currentGlass.ServerSetMixed(true);
+        }
     }
 
     [Rpc(SendTo.Server)]
-    private void RequestEmptyGlassRpc()
+    private void RequestEmptyGlassRpc(RpcParams rpcParams = default)
     {
-        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
-            currentGlass = netObj.GetComponent<DrinkContainer>();
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
 
-        if (currentGlass != null)
-            currentGlass.ServerEmpty();
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
+            currentGlass = netObj.GetComponent<DrinkContainer>();
+        }
+
+        if (currentGlass != null && !currentGlass.IsHeld)
+            currentGlass.ServerDiscardContents();
     }
 
     private void ClearHoveredSource()

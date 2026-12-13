@@ -50,6 +50,8 @@ public class CustomerNPC : NetworkBehaviour
     private DrinkOrderManager orderManager;
     private Coroutine departureCoroutine;
 
+    private DrinkContainer deliveredDrink;
+
     private readonly NetworkVariable<OrderStatus> orderStatus = new(
         OrderStatus.Pending,
         NetworkVariableReadPermission.Everyone,
@@ -374,6 +376,8 @@ public class CustomerNPC : NetworkBehaviour
         }
         else if(newStatus == OrderStatus.Rejected || newStatus == OrderStatus.Cancelled)
         {
+            FinishDeliveredDrink();
+
             StopPatienceTimer();
             StopArrivalMovement();
 
@@ -476,6 +480,9 @@ public class CustomerNPC : NetworkBehaviour
     /// </summary>
     public override void OnNetworkDespawn()
     {
+        if (IsServer)
+            FinishDeliveredDrink();
+
         orderStatus.OnValueChanged -= OnOrderStatusChanged;
 
         rejectedDeliveryCount.OnValueChanged -= OnRejectedDeliveryCountChanged;
@@ -520,6 +527,8 @@ public class CustomerNPC : NetworkBehaviour
     {
         if (!IsServer || !IsSpawned)
             return;
+
+        FinishDeliveredDrink();
 
         NetworkObject.Despawn();
     }
@@ -695,7 +704,7 @@ public class CustomerNPC : NetworkBehaviour
         if (!itemObject.TryGetComponent(out DrinkContainer drink))
             return;
 
-        if (!drink.IsSpawned || !drink.IsHeldBy(senderClientId))
+        if (!drink.IsSpawned || !drink.IsHeldBy(senderClientId) || !drink.CanPrepare)
             return;
 
         if (player.OwnerClientId != senderClientId)
@@ -736,11 +745,12 @@ public class CustomerNPC : NetworkBehaviour
             $"Drink {carriedItemObjectId}",
             this);
 
+        // Reserve the delivered container during consumption.
+        deliveredDrink = drink;
+        deliveredDrink.ServerBeginConsumption();
+
         // Stop patience and start the existing departure sequence.
         FinishOrder(OrderStatus.Completed);
-
-        // Return the empty glass to its spawn point for reuse.
-        drink.ServerReturnToEmptySpawn();
     }
 
     /// <summary>
@@ -824,9 +834,11 @@ public class CustomerNPC : NetworkBehaviour
     /// </summary>
     private IEnumerator ConsumeAndLeave()
     {
-        Debug.Log($"[CustomerNPC] Customer {customerId} is consuming the order for {consumptionTime} seconds.", this);
+        Debug.Log($"[CustomerNPC] Customer {customerId} is consuming the order " + $"for {consumptionTime} seconds.", this);
 
         yield return new WaitForSeconds(consumptionTime);
+
+        FinishDeliveredDrink();
 
         yield return StartCoroutine(ReturnToSpawn());
 
@@ -952,4 +964,18 @@ public class CustomerNPC : NetworkBehaviour
             this);
     }
 
+    /// <summary>
+    /// Releases the delivered container and marks it as dirty.
+    /// </summary>
+    private void FinishDeliveredDrink()
+    {
+        if (!IsServer)
+            return;
+
+        if (deliveredDrink != null)
+        {
+            deliveredDrink.ServerFinishConsumption();
+            deliveredDrink = null;
+        }
+    }
 }

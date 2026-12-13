@@ -132,7 +132,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3723252317
+  GlobalObjectIdHash: 2617458251
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -256,6 +256,9 @@ MonoBehaviour:
   maxCapacityMl: 200
   glassType: 1
   emptySpawnPoint: {fileID: 0}
+  containerRenderer: {fileID: 7494316716426191472}
+  cleanMaterial: {fileID: 2100000, guid: 0bfde06cc9cb41448a6c3d13da8df103, type: 2}
+  dirtyMaterial: {fileID: 2100000, guid: f3e8f39776074ef4793d0ca339bf46ec, type: 2}
   glassIdentity: 1
   glassSizeMl: 200
   drinkRenderer: {fileID: 7894056937363297841}

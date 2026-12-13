@@ -27,6 +27,8 @@ public class PickupItem : Interactable
     public bool IsHeld => holderClientId.Value != NoHolder;
     public bool IsHeldBy(ulong clientId) => holderClientId.Value == clientId;
     public virtual float Weight => weight;
+    protected virtual bool CanBePickedUp => true;
+    protected virtual bool PredictPickupLocally => true;
 
     protected override void Awake()
     {
@@ -87,13 +89,18 @@ public class PickupItem : Interactable
     /// <summary>Não permite focar/interagir se o objeto já estiver a ser segurado por alguém.</summary>
     public override bool CanInteract(FPSPlayerController player)
     {
-        return IsSpawned && !IsHeld && !player.HasHeldItem;
+        return IsSpawned && !IsHeld && !player.HasHeldItem && CanBePickedUp;
     }
 
     public override void Interact(FPSPlayerController player)
     {
-        if (!IsSpawned || IsHeld || player.HasHeldItem) return;
-        AttachLocallyTo(player);
+        if (!IsSpawned || IsHeld ||
+            player.HasHeldItem || !CanBePickedUp)
+            return;
+
+        if (PredictPickupLocally)
+            AttachLocallyTo(player);
+
         RequestPickupRpc(player.NetworkObjectId);
     }
 
@@ -102,7 +109,7 @@ public class PickupItem : Interactable
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
 
-        if (IsHeld)
+        if (IsHeld || !CanBePickedUp)
             return;
 
         if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(playerNetworkObjectId, out var netObj))
@@ -267,18 +274,23 @@ public class PickupItem : Interactable
         return null;
     }
 
-    private void UpdatePhysicalState()
+    protected void UpdatePhysicalState()
     {
         bool isHeld = IsHeld;
-        if (itemCollider != null) itemCollider.enabled = !isHeld;
+        bool isUnavailable = isHeld || !CanBePickedUp;
+
+        if (itemCollider != null)
+            itemCollider.enabled = !isUnavailable;
+
         if (rb != null)
         {
-            if (!rb.isKinematic && isHeld)
+            if (!rb.isKinematic && isUnavailable)
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }
-            rb.isKinematic = isHeld;
+
+            rb.isKinematic = isUnavailable;
         }
 
         if (netTransform != null)
@@ -324,6 +336,9 @@ public class PickupItem : Interactable
 
     public void SetStationControlMode(bool inStation, bool disableNetTransformLocally)
     {
+        if (!CanBePickedUp)
+            return;
+
         if (rb != null)
         {
             if (!rb.isKinematic)
