@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d4d1b962a9e7ff4eb5f0729797f1611, type: 3}
+  m_Name: Product_BeerBarrel
+  m_EditorClassIdentifier: Assembly-CSharp::ProductDefinition
+  productId: beer_barrel
+  displayName: Beer Barrel
+  icon: {fileID: 0}
+  category: 1
+  itemPrefab: {fileID: 0}
+  boxPrefab: {fileID: 0}
+  purchasePrice: 0
+  quantityPerPackage: 1
+  ingredientType: 2
+  contentUnit: 0
+  initialContentAmount: 100000
+  destroyIfEmpty: 0
+  glassType: 0
