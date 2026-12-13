@@ -18,8 +18,10 @@ MonoBehaviour:
   category: 1
   itemPrefab: {fileID: 0}
   boxPrefab: {fileID: 0}
-  purchasePrice: 0
+  purchasePrice: 200
   quantityPerPackage: 1
+  weight: 20
+  maxShelfQuantity: 0
   ingredientType: 2
   contentUnit: 0
   initialContentAmount: 100000

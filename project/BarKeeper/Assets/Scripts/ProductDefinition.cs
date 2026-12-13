@@ -31,6 +31,7 @@ public class ProductDefinition : ScriptableObject
     [Min(0f)][SerializeField] private float purchasePrice;
     [Min(1)][SerializeField] private int quantityPerPackage = 1;
     [Min(0f)][SerializeField] private float weight = 0f;
+    [Min(0)] [SerializeField] private int maxShelfQuantity = 1;
 
     [Header("Initial Content")]
     [SerializeField] private IngredientType ingredientType;
@@ -59,6 +60,8 @@ public class ProductDefinition : ScriptableObject
     public bool DestroyIfEmpty => destroyIfEmpty;
     public GlassType GlassType => glassType;
     public bool HasIngredientContent => ingredientType != IngredientType.None &&    initialContentAmount > 0f;
+    public int MaxShelfQuantity => maxShelfQuantity;
+    public bool AllowOnShelf => maxShelfQuantity > 0;
 
     
     // Validate
@@ -69,6 +72,7 @@ public class ProductDefinition : ScriptableObject
         purchasePrice = Mathf.Max(0f, Mathf.Round(purchasePrice * 100f) / 100f);
 
         quantityPerPackage = Mathf.Max(1, quantityPerPackage);
+        maxShelfQuantity = Mathf.Max(0, maxShelfQuantity);
 
         if (float.IsNaN(initialContentAmount) || float.IsInfinity(initialContentAmount))
             initialContentAmount = 0f;

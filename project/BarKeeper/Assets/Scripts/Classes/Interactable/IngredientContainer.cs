@@ -2,7 +2,7 @@ using System;
 using Unity.Netcode;
 using UnityEngine;
 
-public class IngredientContainer : PickupItem
+public class IngredientContainer : PickupItem, IProductItem
 {
     private const float Epsilon = 0.0001f;
 
@@ -66,6 +66,8 @@ public class IngredientContainer : PickupItem
 
     public event Action<IngredientContainer, float, float> AmountChanged;
     public event Action<IngredientContainer> Emptied;
+
+    public bool IsBox => false;
 
     public bool HasEnough(float amount)
     {
