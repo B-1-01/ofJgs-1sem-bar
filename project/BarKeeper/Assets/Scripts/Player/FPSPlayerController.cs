@@ -224,6 +224,24 @@ public class FPSPlayerController : NetworkBehaviour
             showLocalBody = !showLocalBody;
             UpdateBodyVisibility();
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+
+        if (gameplayInputEnabled &&
+            currentlyHeldItem is DrinkContainer container)
+        {
+            if (Keyboard.current.f6Key.wasPressedThisFrame)
+            {
+                container.RequestDebugSetDirtyRpc(true);
+            }
+
+            if (Keyboard.current.f7Key.wasPressedThisFrame)
+            {
+                container.RequestDebugSetDirtyRpc(false);
+            }
+        }
+
+#endif
     }
 
     private void UpdateBodyVisibility()
