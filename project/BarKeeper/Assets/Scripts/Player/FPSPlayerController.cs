@@ -1,3 +1,4 @@
+using System;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -40,13 +41,23 @@ public class FPSPlayerController : NetworkBehaviour
     private bool gameplayInputEnabled = true;
 
     private Interactable currentInteractable;
+    private ShelfSection currentShelfSection;
     private PickupItem currentlyHeldItem;
+    private readonly ShelfPlacementPreview shelfPreview = new();
+    private bool isRestrictedAction;
 
     public bool HasHeldItem => currentlyHeldItem != null;
     public PickupItem CurrentItem => currentlyHeldItem;
     public PickupItem CurrentlyHeldItem => currentlyHeldItem;
     public Transform HeldPosition => heldPosition != null ? heldPosition : transform;
     public float InteractRange => interactRange;
+
+    /// <summary>
+    /// Ready for crosshair / HUD UI feedback.
+    /// </summary>
+    public bool IsRestrictedAction => isRestrictedAction;
+
+    public event Action<bool> RestrictedActionChanged;
 
     public void SetHeldItem(PickupItem item) => currentlyHeldItem = item;
     public void ClearHeldItem() => currentlyHeldItem = null;
@@ -105,6 +116,10 @@ public class FPSPlayerController : NetworkBehaviour
     /// <summary>Desassocia o jogador do menu de pausa, desativa a c�mara e limpa os valores de movimento pendentes.</summary>
     public override void OnNetworkDespawn()
     {
+        shelfPreview.Dispose();
+        currentShelfSection = null;
+        SetRestrictedAction(false);
+
         if (IsOwner)
         {
             if (pauseMenu != null)
@@ -137,6 +152,9 @@ public class FPSPlayerController : NetworkBehaviour
         {
             moveInput = Vector2.zero;
             pendingYaw = 0f;
+            currentShelfSection = null;
+            shelfPreview.Hide();
+            SetRestrictedAction(false);
             ClearCurrentInteractable();
             return;
         }
@@ -269,6 +287,9 @@ public class FPSPlayerController : NetworkBehaviour
         {
             moveInput = Vector2.zero;
             pendingYaw = 0f;
+            currentShelfSection = null;
+            shelfPreview.Hide();
+            SetRestrictedAction(false);
             ClearCurrentInteractable();
         }
 
@@ -284,8 +305,18 @@ public class FPSPlayerController : NetworkBehaviour
 
     private void OnDisable()
     {
+        shelfPreview.Hide();
+        currentShelfSection = null;
+        SetRestrictedAction(false);
+
         if (IsOwner)
             SetCursorLocked(false);
+    }
+
+    public override void OnDestroy()
+    {
+        shelfPreview.Dispose();
+        base.OnDestroy();
     }
 
     // Interaction
@@ -296,6 +327,27 @@ public class FPSPlayerController : NetworkBehaviour
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
         if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore))
         {
+            currentShelfSection = ResolveShelfSection(hit.collider);
+
+            if (HasHeldItem && currentShelfSection != null)
+            {
+                if (currentShelfSection.TryGetNextSlotPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
+                {
+                    SetRestrictedAction(false);
+                    shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
+                }
+                else
+                {
+                    shelfPreview.Hide();
+                    SetRestrictedAction(true);
+                }
+            }
+            else
+            {
+                shelfPreview.Hide();
+                SetRestrictedAction(false);
+            }
+
             Interactable interactable = hit.collider.GetComponentInParent<Interactable>();
 
             if (interactable != null)
@@ -308,8 +360,40 @@ public class FPSPlayerController : NetworkBehaviour
                 }
                 return;
             }
+
+            ClearCurrentInteractable();
+            return;
         }
+
+        currentShelfSection = null;
+        shelfPreview.Hide();
+        SetRestrictedAction(false);
         ClearCurrentInteractable();
+    }
+
+    private void SetRestrictedAction(bool restricted)
+    {
+        if (isRestrictedAction == restricted)
+            return;
+
+        isRestrictedAction = restricted;
+        RestrictedActionChanged?.Invoke(restricted);
+    }
+
+    private static ShelfSection ResolveShelfSection(Collider hitCollider)
+    {
+        if (hitCollider == null)
+            return null;
+
+        ShelfSection directSection = hitCollider.GetComponentInParent<ShelfSection>();
+        if (directSection != null)
+            return directSection;
+
+        PickupItem hitItem = hitCollider.GetComponentInParent<PickupItem>();
+        if (hitItem != null && hitItem.IsSpawned)
+            return ShelfSection.FindSectionContaining(hitItem);
+
+        return null;
     }
 
     private void HandleInteractionInput()
@@ -344,16 +428,30 @@ public class FPSPlayerController : NetworkBehaviour
         {
             if (HasHeldItem)
             {
-                // Item stays up on raycast location
+                Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+                bool hasHit = Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore);
+
+                // If aiming at a shelf section (or an item already on it), store if allowed or cancel.
+                ShelfSection targetShelf = hasHit ? ResolveShelfSection(hit.collider) : null;
+                if (targetShelf != null)
+                {
+                    if (targetShelf.CanAcceptItem(currentlyHeldItem))
+                    {
+                        targetShelf.RequestStoreHeldItem(this);
+                        shelfPreview.Hide();
+                    }
+                    return;
+                }
+
+                // Normal drop/place on raycast location.
                 Vector3 dropPosition;
                 Quaternion dropRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
 
-                Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
-
-                if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore))
+                if (hasHit)
                 {
                     dropPosition = hit.point + Vector3.up * 0.05f;
-                } else
+                }
+                else
                 {
                     dropPosition = playerCamera.transform.position + playerCamera.transform.forward * (interactRange * 0.7f);
                 }
@@ -364,6 +462,12 @@ public class FPSPlayerController : NetworkBehaviour
             if (currentInteractable != null && currentInteractable.CanInteract(this))
             {
                 currentInteractable.Interact(this);
+                return;
+            }
+
+            if (currentShelfSection != null && !currentShelfSection.IsEmpty)
+            {
+                currentShelfSection.RequestTakeItem(this);
             }
         }
     }

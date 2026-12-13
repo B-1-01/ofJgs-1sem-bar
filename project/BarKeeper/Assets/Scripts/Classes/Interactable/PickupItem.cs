@@ -170,10 +170,29 @@ public class PickupItem : Interactable
         if (sqrDist > maxRange * maxRange + 2f)
             return;
 
+        ServerTryGiveToPlayer(player);
+    }
+
+    /// <summary>
+    /// Hands this item directly to a player on the server (e.g., picking up or taking from a shelf).
+    /// Atomically verifies the item is free and the player's hands are empty to prevent duplications.
+    /// </summary>
+    public bool ServerTryGiveToPlayer(FPSPlayerController player)
+    {
+        if (!IsServer || !IsSpawned || player == null || !player.IsSpawned)
+            return false;
+
+        if (IsHeld || !CanBePickedUp)
+            return false;
+
+        if (player.HasHeldItem && player.CurrentlyHeldItem != this)
+            return false;
+
         ServerSetShelfSection(null);
         isLockedInPlace.Value = false;
-        holderClientId.Value = senderId;
+        holderClientId.Value = player.OwnerClientId;
         AttachLocallyTo(player);
+        return true;
     }
 
     public void RequestDrop(Vector3 dropVelocity)
