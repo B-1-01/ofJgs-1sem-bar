@@ -8448,9 +8448,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BarDayUI
   dayManager: {fileID: 1595271043}
   dayControlPanel: {fileID: 1183245172}
-  dayText: []
-  timerText: []
-  stateText: []
+  dayText:
+  - {fileID: 1598323831}
+  - {fileID: 1080935653}
+  timerText:
+  - {fileID: 667074993}
+  - {fileID: 1238581416}
+  stateText:
+  - {fileID: 431087573}
+  - {fileID: 431087573}
   StartDayButton: {fileID: 777505488}
   CloseButton: {fileID: 523845726}
 --- !u!114 &1339411693
