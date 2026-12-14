@@ -41,11 +41,6 @@ public class PauseMenuController : MonoBehaviour
             return;
         }
 
-        if(!IsOpen && playerController != null && !playerController.GameplayInputEnabled)
-        {
-            return;
-        }
-
         ToggleMenu();
     }
 
@@ -71,7 +66,7 @@ public class PauseMenuController : MonoBehaviour
 
     public void SetMenuOpen(bool open)
     {
-        if(!IsOpen && playerController != null && !playerController.GameplayInputEnabled)
+        if(open && !IsOpen && playerController != null && !playerController.GameplayInputEnabled)
         {
             return;
         }
