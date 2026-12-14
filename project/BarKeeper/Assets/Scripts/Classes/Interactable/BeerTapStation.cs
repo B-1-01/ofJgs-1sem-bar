@@ -6,8 +6,6 @@ public class BeerTapStation : Station
 {
     [Header("Beer Tap Setup")]
     [SerializeField] private Transform tapNozzlePoint;
-    [SerializeField] private Transform glassRestPoint;
-    [SerializeField] private float detectionRadius = 0.35f;
 
     [Header("Minigame Tuning")]
     [SerializeField] private float mouseSensitivity = 0.15f;
@@ -30,7 +28,8 @@ public class BeerTapStation : Station
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
         CheckForGlassOnRestPoint();
-        return base.MeetsStationRequirements(player) && HasGlass;
+
+        return base.MeetsStationRequirements(player) && HasGlass && currentGlass.CanPrepare;
     }
 
     private void CheckForGlassOnRestPoint()
@@ -41,7 +40,7 @@ public class BeerTapStation : Station
         foreach (var hit in hits)
         {
             GlassBase glass = hit.GetComponentInParent<GlassBase>();
-            if (glass != null && !glass.IsHeld)
+            if (glass != null && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
             {
                 currentGlass = glass;
                 if (IsServer)
@@ -92,12 +91,25 @@ public class BeerTapStation : Station
     {
         base.Update();
 
-        if (!isUsingStationLocally) return;
+        if (!isUsingStationLocally)
+            return;
 
-        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        if (currentGlass == null &&
+            currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
             currentGlass = netObj.GetComponent<GlassBase>();
+        }
 
-        if (currentGlass == null) return;
+        if (currentGlass == null)
+        {
+            SetDirtyGlassFeedback(false);
+            return;
+        }
+
+        SetDirtyGlassFeedback(currentGlass.IsDirty);
+
+        if (!currentGlass.CanPrepare || currentGlass.IsHeld)
+            return;
 
         HandleGlassMovement();
         HandlePouring();
@@ -125,12 +137,13 @@ public class BeerTapStation : Station
     {
         if (Keyboard.current == null) return;
 
-        
-        // Press [R] to empty the glass and start over
+
+        // Press [R] to discard the drink and leave the glass dirty.
         if (Keyboard.current.rKey.wasPressedThisFrame)
         {
             currentGlass.SetLocalMixPreview(0f);
             RequestEmptyGlassRpc();
+            return;
         }
 
         // Segurar [ESPAÇO] ativa a torneira
@@ -158,15 +171,25 @@ public class BeerTapStation : Station
     }
 
     [Rpc(SendTo.Server)]
-    private void UpdateGlassHeightServerRpc(float heightRatio)
+    private void UpdateGlassHeightServerRpc(float heightRatio, RpcParams rpcParams = default)
     {
-        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
-            currentGlass = netObj.GetComponent<GlassBase>();
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
 
-        if (currentGlass != null && glassRestPoint != null && tapNozzlePoint != null)
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
+            currentGlass = netObj.GetComponent<GlassBase>();
+        }
+
+        if (currentGlass != null && currentGlass.CanPrepare && !currentGlass.IsHeld && glassRestPoint != null && tapNozzlePoint != null)
         {
             currentHeightRatio = Mathf.Clamp01(heightRatio);
-            currentGlass.transform.position = Vector3.Lerp(glassRestPoint.position, tapNozzlePoint.position, currentHeightRatio);
+
+            currentGlass.transform.position = Vector3.Lerp(
+                glassRestPoint.position,
+                tapNozzlePoint.position,
+                currentHeightRatio
+            );
         }
     }
 
@@ -186,25 +209,42 @@ public class BeerTapStation : Station
     }
 
     [Rpc(SendTo.Server)]
-    private void RequestPourRpc(float liquidMl, float foamMl)
+    private void RequestPourRpc(
+    float liquidMl,
+    float foamMl,
+    RpcParams rpcParams = default)
     {
-        if (currentGlass == null)
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
+
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
         {
-            if (currentGlassRef.Value.TryGet(out NetworkObject netObj))
-                currentGlass = netObj.GetComponent<GlassBase>();
+            currentGlass = netObj.GetComponent<GlassBase>();
         }
 
-        if (currentGlass != null) currentGlass.ServerAddIngredient(IngredientType.Beer, liquidMl, foamMl);
+        if (currentGlass != null && !currentGlass.IsHeld)
+        {
+            currentGlass.ServerAddIngredient(
+                IngredientType.Beer,
+                liquidMl,
+                foamMl
+            );
+        }
     }
 
     [Rpc(SendTo.Server)]
-    private void RequestEmptyGlassRpc()
+    private void RequestEmptyGlassRpc(RpcParams rpcParams = default)
     {
-        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
-            currentGlass = netObj.GetComponent<DrinkContainer>();
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
 
-        if (currentGlass != null)
-            currentGlass.ServerEmpty();
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
+        {
+            currentGlass = netObj.GetComponent<DrinkContainer>();
+        }
+
+        if (currentGlass != null && !currentGlass.IsHeld)
+            currentGlass.ServerDiscardContents();
     }
 
     private void OnDrawGizmosSelected()

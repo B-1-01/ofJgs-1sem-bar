@@ -14,6 +14,15 @@ public class Station : Interactable
     [Header("In-Use Feedback")]
     [SerializeField] private GameObject inUseIndicator;
 
+    [Header("Dirty Container Feedback")]
+    [SerializeField] private GameObject dirtyGlassMessage;
+
+    [Header("Container Placement")]
+    [SerializeField] protected Transform glassRestPoint;
+    [SerializeField] protected float detectionRadius = 0.35f;
+
+    private bool dirtyGlassMessageVisible;
+
     private readonly NetworkVariable<ulong> currentUserId = new(
         NoUser,
         NetworkVariableReadPermission.Everyone,
@@ -37,6 +46,7 @@ public class Station : Interactable
 
         if (stationCamera != null) stationCamera.enabled = false;
         if (inUseIndicator != null) inUseIndicator.SetActive(false);
+        if (dirtyGlassMessage != null) dirtyGlassMessage.SetActive(false);
     }
 
     public override void OnNetworkSpawn()
@@ -186,7 +196,10 @@ public class Station : Interactable
 
     protected virtual void OnMinigameStarted() { }
 
-    protected virtual void OnMinigameExited() { }
+    protected virtual void OnMinigameExited()
+    {
+        SetDirtyGlassFeedback(false);
+    }
 
     private void UpdateVisualFeedback()
     {
@@ -196,5 +209,33 @@ public class Station : Interactable
     private void OnClientDisconnected(ulong clientId)
     {
         if (IsUsedBy(clientId)) currentUserId.Value = NoUser;
+    }
+
+    /// <summary>
+    /// Prevents dirty containers from being placed in the station's container rest area.
+    /// </summary>
+    public bool BlocksDirtyContainerPlacement(Vector3 position)
+    {
+        if (glassRestPoint == null)
+            return false;
+
+        return Vector3.Distance(position, glassRestPoint.position) <= detectionRadius;
+    }
+
+    /// <summary>
+    /// Displays or hides the local dirty container warning.
+    /// </summary>
+    protected void SetDirtyGlassFeedback(bool visible)
+    {
+        if (dirtyGlassMessageVisible == visible)
+            return;
+
+        dirtyGlassMessageVisible = visible;
+
+        if (dirtyGlassMessage != null)
+            dirtyGlassMessage.SetActive(visible);
+
+        if (visible)
+            Debug.Log("[Station] This glass is dirty!", this);
     }
 }

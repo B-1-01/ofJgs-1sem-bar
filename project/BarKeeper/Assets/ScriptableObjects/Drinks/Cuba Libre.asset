@@ -27,3 +27,4 @@ MonoBehaviour:
   method: 1
   preferredGlass: 5
   ingredientTolerancePercent: 10
+  defaultPrice: 10
