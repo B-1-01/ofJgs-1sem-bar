@@ -532,7 +532,13 @@ public class FPSPlayerController : NetworkBehaviour
 
                 if (hasHit)
                 {
-                    dropPosition = hit.point + Vector3.up * 0.05f;
+                    float bottomOffset = GetHeldItemBottomOffset(currentlyHeldItem);
+                    float clearance = hit.rigidbody != null ? 0.04f : 0.02f;
+                    dropPosition = hit.point + Vector3.up * (bottomOffset + clearance);
+
+                    // Push slightly away from vertical walls/sides to avoid clipping into the hit collider.
+                    if (hit.normal.y < 0.5f)
+                        dropPosition += hit.normal * 0.15f;
                 }
                 else
                 {
@@ -553,6 +559,38 @@ public class FPSPlayerController : NetworkBehaviour
                 currentShelfSection.RequestTakeItem(this);
             }
         }
+    }
+
+    private static float GetHeldItemBottomOffset(PickupItem item)
+    {
+        if (item == null)
+            return 0f;
+
+        Renderer[] renderers = item.GetComponentsInChildren<Renderer>(false);
+        Bounds combinedBounds = default;
+        bool hasBounds = false;
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r == null || !r.enabled)
+                continue;
+
+            if (!hasBounds)
+            {
+                combinedBounds = r.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                combinedBounds.Encapsulate(r.bounds);
+            }
+        }
+
+        if (!hasBounds)
+            return 0.005f;
+
+        return Mathf.Max(0f, item.transform.position.y - combinedBounds.min.y);
     }
 
     private void ClearCurrentInteractable()
