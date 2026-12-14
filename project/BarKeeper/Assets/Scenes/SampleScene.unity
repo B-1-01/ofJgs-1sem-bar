@@ -10069,6 +10069,7 @@ GameObject:
   - component: {fileID: 1339411692}
   - component: {fileID: 1339411696}
   - component: {fileID: 1339411697}
+  - component: {fileID: 1339411698}
   m_Layer: 0
   m_Name: GameplayHUD
   m_TagString: Untagged
@@ -10220,6 +10221,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerHUD
   crosshair: {fileID: 456195474}
   interactionText: {fileID: 414190254}
+--- !u!114 &1339411698
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1339411690}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59058654f810d954d929d53ee6901f6a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CustomerOrdersPanelController
+  ordersPanel: {fileID: 718835333}
 --- !u!1 &1376606090
 GameObject:
   m_ObjectHideFlags: 0
