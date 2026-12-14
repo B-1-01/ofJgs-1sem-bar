@@ -19,7 +19,7 @@ MonoBehaviour:
   itemPrefab: {fileID: 0}
   boxPrefab: {fileID: 0}
   purchasePrice: 20
-  quantityPerPackage: 1
+  quantityPerPackage: 6
   weight: 0
   maxShelfQuantity: 12
   ingredientType: 3
