@@ -22,13 +22,15 @@ public class PauseMenuController : MonoBehaviour
 
     private void Update()
     {
-        if (Keyboard.current == null)
+        if (GameInputManager.Instance == null)
             return;
+        
+        BarKeepInputActions inputs = GameInputManager.Instance.Actions;
 
-        bool escapePressed = Keyboard.current.escapeKey.wasPressedThisFrame;
+        bool escapePressed = inputs.Global.Pause.WasPressedThisFrame();
 
 #if UNITY_EDITOR
-        escapePressed |= Keyboard.current.pKey.wasPressedThisFrame;
+        escapePressed |= inputs.Debug.EditorPause.WasPressedThisFrame();
 #endif
 
         if (!escapePressed)

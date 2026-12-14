@@ -47,6 +47,8 @@ public class FPSPlayerController : NetworkBehaviour
     private readonly ShelfPlacementPreview shelfPreview = new();
     private bool isRestrictedAction;
 
+    private BarKeepInputActions Inputs => GameInputManager.Instance.Actions;
+
     public bool HasHeldItem => currentlyHeldItem != null;
     public PickupItem CurrentItem => currentlyHeldItem;
     public PickupItem CurrentlyHeldItem => currentlyHeldItem;
@@ -141,6 +143,12 @@ public class FPSPlayerController : NetworkBehaviour
             SetCursorLocked(false);
         }
 
+        if(GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.SetGameplayEnabled(false);
+            GameInputManager.Instance.DisableStationInputs();
+        }
+
         if (playerCamera != null)
             playerCamera.enabled = false;
 
@@ -154,6 +162,9 @@ public class FPSPlayerController : NetworkBehaviour
     private void Update()
     {
         if (!IsSpawned || !IsOwner)
+            return;
+
+        if(GameInputManager.Instance == null)
             return;
 
         HandleDebugInput();
@@ -206,30 +217,16 @@ public class FPSPlayerController : NetworkBehaviour
     /// <summary>L� o movimento atrav�s das teclas WASD e normaliza o vetor para evitar maior velocidade na diagonal.</summary>
     private void ReadMovementInput()
     {
-        if (Keyboard.current == null)
-        {
-            moveInput = Vector2.zero;
-            return;
-        }
-
-        float horizontal = 0f;
-        float vertical = 0f;
-
-        if (Keyboard.current.wKey.isPressed) vertical += 1f;
-        if (Keyboard.current.sKey.isPressed) vertical -= 1f;
-        if (Keyboard.current.aKey.isPressed) horizontal -= 1f;
-        if (Keyboard.current.dKey.isPressed) horizontal += 1f;
-
-        moveInput = Vector2.ClampMagnitude(new Vector2(horizontal, vertical), 1f);
+        moveInput = Inputs.Gameplay.Move.ReadValue<Vector2>();
     }
 
     /// <summary>Utiliza o movimento do rato para rodar horizontalmente a c�psula e controlar a inclina��o vertical da c�mara.</summary>
     private void HandleLook()
     {
-        if (Mouse.current == null || playerCamera == null)
+        if (playerCamera == null)
             return;
 
-        Vector2 mouseDelta = Mouse.current.delta.ReadValue();
+        Vector2 mouseDelta = Inputs.Gameplay.Look.ReadValue<Vector2>();
 
         pendingYaw += mouseDelta.x * mouseSensitivity;
 
@@ -250,7 +247,7 @@ public class FPSPlayerController : NetworkBehaviour
         if (Keyboard.current == null)
             return;
 
-        if (Keyboard.current.f3Key.wasPressedThisFrame)
+        if (Inputs.Debug.ToggleBody.WasPressedThisFrame())
         {
             showLocalBody = !showLocalBody;
             UpdateBodyVisibility();
@@ -261,12 +258,12 @@ public class FPSPlayerController : NetworkBehaviour
         if (gameplayInputEnabled &&
             currentlyHeldItem is DrinkContainer container)
         {
-            if (Keyboard.current.f6Key.wasPressedThisFrame)
+            if (Inputs.Debug.DebugF6.WasPressedThisFrame())
             {
                 container.RequestDebugSetDirtyRpc(true);
             }
 
-            if (Keyboard.current.f7Key.wasPressedThisFrame)
+            if (Inputs.Debug.DebugF7.WasPressedThisFrame())
             {
                 container.RequestDebugSetDirtyRpc(false);
             }
@@ -308,6 +305,11 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (IsSpawned && IsOwner)
             SetCursorLocked(enabled);
+        
+        if(IsSpawned && IsOwner && GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.SetGameplayEnabled(enabled);
+        }
     }
 
     public void RegisterExternalPanel(System.Action closeAction)
@@ -427,10 +429,8 @@ public class FPSPlayerController : NetworkBehaviour
 
     private void HandleInteractionInput()
     {
-        if (Keyboard.current == null) return;
-
         // Customer order interactions.
-        if (Mouse.current != null && currentInteractable != null)
+        if (currentInteractable != null)
         {
             CustomerNPC customer =
                 currentInteractable.GetComponentInParent<CustomerNPC>();
@@ -438,14 +438,14 @@ public class FPSPlayerController : NetworkBehaviour
             if (customer != null)
             {
                 // Left click: advance the order.
-                if (Mouse.current.leftButton.wasPressedThisFrame)
+                if (Inputs.Shelf.AdvanceOrder.WasPressedThisFrame())
                 {
                     customer.RequestAdvanceOrder(this);
                     return;
                 }
 
                 // Right click: cancel the order.
-                if (Mouse.current.rightButton.wasPressedThisFrame)
+                if (Inputs.Shelf.CancelOrder.WasPressedThisFrame())
                 {
                     customer.RequestCancelOrder(this);
                     return;
@@ -453,7 +453,7 @@ public class FPSPlayerController : NetworkBehaviour
             }
         }
 
-        if (Keyboard.current.eKey.wasPressedThisFrame)
+        if (Inputs.Gameplay.Interact.WasPressedThisFrame())
         {
             if (HasHeldItem)
             {

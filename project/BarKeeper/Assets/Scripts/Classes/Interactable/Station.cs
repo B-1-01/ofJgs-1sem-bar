@@ -112,9 +112,9 @@ public class Station : Interactable
     protected virtual void Update()
     {
         if (!isUsingStationLocally) return;
-        if (Keyboard.current == null) return;
+        if (GameInputManager.Instance == null) return;
 
-        if (Keyboard.current.qKey.wasPressedThisFrame || Keyboard.current.eKey.wasPressedThisFrame)
+        if (GameInputManager.Instance.Actions.Station.Exit.WasPressedThisFrame())
         {
             ExitStation();
         }
@@ -185,6 +185,11 @@ public class Station : Interactable
         }
 
         if (stationCamera != null) stationCamera.enabled = false;
+
+        if(GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.DisableStationInputs();
+        }
 
         if (activeLocalPlayer != null)
         {

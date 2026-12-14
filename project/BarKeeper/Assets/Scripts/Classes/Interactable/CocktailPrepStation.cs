@@ -67,6 +67,8 @@ public class CocktailPrepStation : Station
     {
         base.OnMinigameStarted();
 
+        GameInputManager.Instance.EnableCocktailInputs();
+
         if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
             currentGlass = netObj.GetComponent<DrinkContainer>();
 
@@ -119,7 +121,7 @@ public class CocktailPrepStation : Station
         }
 
         // Discard the drink before processing other preparation inputs.
-        if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        if (GameInputManager.Instance != null && GameInputManager.Instance.Actions.Station.EmptyGlass.WasPressedThisFrame())
         {
             mixProgress = 0f;
             currentGlass.SetLocalMixPreview(0f);
@@ -134,10 +136,10 @@ public class CocktailPrepStation : Station
 
     private void HandleIngredientSelectionAndPouring()
     {
-        if (stationCamera == null || Mouse.current == null)
+        if (stationCamera == null || GameInputManager.Instance == null)
             return;
 
-        Ray ray = stationCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
+        Ray ray = stationCamera.ScreenPointToRay(GameInputManager.Instance.Actions.Cocktail.PointerPosition.ReadValue<Vector2>());
         CocktailIngredientSource foundSource = null;
         float closestDist = float.MaxValue;
 
@@ -166,7 +168,7 @@ public class CocktailPrepStation : Station
 
         if (hoveredSource.ContinuousPour)
         {
-            if (Mouse.current.leftButton.isPressed)
+            if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.IsPressed())
             {
                 pourTimer += Time.deltaTime;
                 if (pourTimer >= 1f)
@@ -184,7 +186,7 @@ public class CocktailPrepStation : Station
         }
         else
         {
-            if (Mouse.current.leftButton.wasPressedThisFrame)
+            if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.WasPressedThisFrame())
             {
                 mixProgress = 0f;
                 currentGlass.SetLocalMixPreview(0f);
@@ -199,7 +201,7 @@ public class CocktailPrepStation : Station
             return;
 
         // Hold [SPACE] to mix the cocktail.
-        if (Keyboard.current.spaceKey.isPressed && !currentGlass.IsEmpty && !currentGlass.IsMixed)
+        if (GameInputManager.Instance.Actions.Cocktail.Mix.IsPressed() && !currentGlass.IsEmpty && !currentGlass.IsMixed)
         {
             mixProgress = Mathf.Clamp01(mixProgress + (Time.deltaTime / Mathf.Max(0.1f, mixDurationSeconds)));
 

@@ -1,5 +1,6 @@
 using UnityEngine;
 using TMPro;
+using UnityEngine.InputSystem;
 
 public class PlayerHUD : MonoBehaviour
 {
@@ -44,7 +45,11 @@ public class PlayerHUD : MonoBehaviour
 
         if(canInteract)
         {
-            interactionText.SetText("[E] " + target.ObjectName);
+            if(GameInputManager.Instance == null)
+                return;
+            
+            string key = GameInputManager.Instance.Actions.Gameplay.Interact.GetBindingDisplayString();
+            interactionText.SetText($"[{key}] {target.ObjectName}");
         }
     }
 
