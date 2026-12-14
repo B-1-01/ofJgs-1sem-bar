@@ -20,6 +20,7 @@ public class PlayerMovementTests
     private Keyboard keyboard;
     private Mouse mouse;
     private GameObject wall;
+    private GameObject inputManagerObject;
 
     //prepara uma sessão local antes de cada teste
     [UnitySetUp]
@@ -31,6 +32,18 @@ public class PlayerMovementTests
         GameObject playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player.prefab");
 
         Assert.IsNotNull(playerPrefab, "Player prefab não encontrado");
+
+        //criar input manager para os testes
+        MonoScript inputManagerScript = AssetDatabase.LoadAssetAtPath<MonoScript>("Assets/Scripts/Input/GameInputManager.cs");
+
+        Assert.IsNotNull(inputManagerScript, "GameInputManager não encontrado");
+
+        System.Type inputManagerType = inputManagerScript.GetClass();
+
+        Assert.IsNotNull(inputManagerType, "Classe GameInputManager não encontrada");
+
+        inputManagerObject = new GameObject("QA_GameInputManager");
+        inputManagerObject.AddComponent(inputManagerType);
 
         //cria um network manager exclusivo para os testes
         networkManagerObject = new GameObject("QA_NetworkManager");
@@ -456,6 +469,15 @@ public class PlayerMovementTests
         if (networkManagerObject != null)
         {
             Object.Destroy(networkManagerObject);
+        }
+
+        yield return null;
+
+        //remove input manager
+        if (inputManagerObject != null)
+        {
+            Object.Destroy(inputManagerObject);
+            inputManagerObject = null;
         }
 
         yield return null;
