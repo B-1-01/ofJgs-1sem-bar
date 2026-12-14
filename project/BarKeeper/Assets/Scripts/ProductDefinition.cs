@@ -25,7 +25,6 @@ public class ProductDefinition : ScriptableObject
 
     [Header("Prefabs")]
     [SerializeField] private GameObject itemPrefab;
-    [SerializeField] private GameObject boxPrefab;
 
     [Header("Purchasing & Packaging")]
     [Min(0f)][SerializeField] private float purchasePrice;
@@ -50,7 +49,6 @@ public class ProductDefinition : ScriptableObject
     public Sprite Icon => icon;
     public ProductCategory Category => category;
     public GameObject ItemPrefab => itemPrefab;
-    public GameObject BoxPrefab => boxPrefab;
     public float PurchasePrice => purchasePrice;
     public int QuantityPerPackage => quantityPerPackage;
     public float Weight => weight;

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Beer Barrel
   icon: {fileID: 0}
   category: 1
-  itemPrefab: {fileID: 0}
+  itemPrefab: {fileID: 6238196989271535793, guid: 953fa2124b7e4b645b76820bf6cbe161, type: 3}
   boxPrefab: {fileID: 0}
   purchasePrice: 200
   quantityPerPackage: 1

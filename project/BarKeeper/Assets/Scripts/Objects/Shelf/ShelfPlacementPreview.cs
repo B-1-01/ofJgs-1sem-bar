@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -18,14 +17,18 @@ public sealed class ShelfPlacementPreview : IDisposable
 
     private static readonly Color AllowedColor = new(1f, 0.88f, 0.15f, 0.45f);
 
-    private PickupItem cachedSourceItem;
+    private GameObject cachedSourceObject;
     private GameObject ghostRoot;
-    private readonly List<MeshRenderer> ghostRenderers = new();
     private Material allowedMaterial;
 
     public void Show(PickupItem sourceItem, Vector3 worldPosition, Quaternion worldRotation)
     {
-        if (sourceItem == null)
+        Show(sourceItem != null ? sourceItem.gameObject : null, worldPosition, worldRotation);
+    }
+
+    public void Show(GameObject sourceObject, Vector3 worldPosition, Quaternion worldRotation)
+    {
+        if (sourceObject == null)
         {
             Hide();
             return;
@@ -34,9 +37,9 @@ public sealed class ShelfPlacementPreview : IDisposable
         if (allowedMaterial == null)
             allowedMaterial = CreateTransparentGhostMaterial("ShelfGhost_Allowed", AllowedColor);
 
-        if (cachedSourceItem != sourceItem || ghostRoot == null)
+        if (cachedSourceObject != sourceObject || ghostRoot == null)
         {
-            RebuildGhost(sourceItem);
+            RebuildGhost(sourceObject);
         }
 
         if (ghostRoot == null)
@@ -67,19 +70,21 @@ public sealed class ShelfPlacementPreview : IDisposable
         }
     }
 
-    private void RebuildGhost(PickupItem sourceItem)
+    private void RebuildGhost(GameObject sourceObject)
     {
         DestroyGhost();
-        cachedSourceItem = sourceItem;
+        cachedSourceObject = sourceObject;
 
-        MeshFilter[] meshFilters = sourceItem.GetComponentsInChildren<MeshFilter>(false);
+        MeshFilter[] meshFilters = sourceObject.GetComponentsInChildren<MeshFilter>(false);
         if (meshFilters == null || meshFilters.Length == 0)
             return;
 
-        ghostRoot = new GameObject($"ShelfGhost_{sourceItem.name}");
+        ghostRoot = new GameObject($"ShelfGhost_{sourceObject.name}");
         ghostRoot.hideFlags = HideFlags.DontSave;
-        ghostRoot.transform.SetPositionAndRotation(sourceItem.transform.position, sourceItem.transform.rotation);
+        ghostRoot.transform.SetPositionAndRotation(sourceObject.transform.position, sourceObject.transform.rotation);
         ghostRoot.transform.localScale = Vector3.one;
+
+        int partCount = 0;
 
         for (int i = 0; i < meshFilters.Length; i++)
         {
@@ -114,10 +119,10 @@ public sealed class ShelfPlacementPreview : IDisposable
             }
             ghostRenderer.sharedMaterials = mats;
 
-            ghostRenderers.Add(ghostRenderer);
+            partCount++;
         }
 
-        if (ghostRenderers.Count == 0)
+        if (partCount == 0)
         {
             DestroyGhost();
         }
@@ -164,8 +169,7 @@ public sealed class ShelfPlacementPreview : IDisposable
 
     private void DestroyGhost()
     {
-        ghostRenderers.Clear();
-        cachedSourceItem = null;
+        cachedSourceObject = null;
 
         if (ghostRoot != null)
         {
