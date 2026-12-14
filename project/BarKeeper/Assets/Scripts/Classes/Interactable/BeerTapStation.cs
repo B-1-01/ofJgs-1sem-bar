@@ -25,6 +25,7 @@ public class BeerTapStation : Station
     private float currentHeightRatio = 0f;
 
     public bool HasGlass => currentGlass != null;
+    public DrinkContainer CurrentGlass => currentGlass;
 
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {

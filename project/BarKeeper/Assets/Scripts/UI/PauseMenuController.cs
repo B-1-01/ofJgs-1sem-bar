@@ -1,4 +1,4 @@
-
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -11,6 +11,7 @@ public class PauseMenuController : MonoBehaviour
     [SerializeField] private bool startWithMenuOpen = true;
 
     private FPSPlayerController playerController;
+    private Action closeActivePanel;
 
     public bool IsOpen { get; private set; }
 
@@ -24,14 +25,28 @@ public class PauseMenuController : MonoBehaviour
         if (Keyboard.current == null)
             return;
 
-        bool togglePressed = Keyboard.current.escapeKey.wasPressedThisFrame;
+        bool escapePressed = Keyboard.current.escapeKey.wasPressedThisFrame;
 
 #if UNITY_EDITOR
-        togglePressed |= Keyboard.current.pKey.wasPressedThisFrame;
+        escapePressed |= Keyboard.current.pKey.wasPressedThisFrame;
 #endif
 
-        if (togglePressed)
-            ToggleMenu();
+        if (!escapePressed)
+            return;
+        
+        if(closeActivePanel != null)
+        {
+            Action closeAction = closeActivePanel;
+            closeAction.Invoke();
+            return;
+        }
+
+        if(!IsOpen && playerController != null && !playerController.GameplayInputEnabled)
+        {
+            return;
+        }
+
+        ToggleMenu();
     }
 
     public void RegisterLocalPlayer(FPSPlayerController player)
@@ -43,7 +58,10 @@ public class PauseMenuController : MonoBehaviour
     public void UnregisterLocalPlayer(FPSPlayerController player)
     {
         if (playerController == player)
+        {
+            closeActivePanel = null;
             playerController = null;
+        }  
     }
 
     public void ToggleMenu()
@@ -53,6 +71,11 @@ public class PauseMenuController : MonoBehaviour
 
     public void SetMenuOpen(bool open)
     {
+        if(!IsOpen && playerController != null && !playerController.GameplayInputEnabled)
+        {
+            return;
+        }
+
         IsOpen = open;
 
         if (menuPanel != null)
@@ -67,5 +90,21 @@ public class PauseMenuController : MonoBehaviour
             Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = open;
         }
+    }
+
+    public void RegisterExternalPanel(FPSPlayerController player, Action closeAction)
+    {
+        if(playerController != player)
+            return;
+        
+        closeActivePanel = closeAction;
+    }
+
+    public void UnregisterExternalPanel(FPSPlayerController player)
+    {
+        if(playerController != player)
+            return;
+        
+        closeActivePanel = null;
     }
 }

@@ -33,6 +33,7 @@ public class FPSPlayerController : NetworkBehaviour
     private Rigidbody rb;
     private AudioListener audioListener;
     private PauseMenuController pauseMenu;
+    private PlayerHUD playerHUD;
 
     private Vector2 moveInput;
     private float cameraPitch;
@@ -47,6 +48,9 @@ public class FPSPlayerController : NetworkBehaviour
     public PickupItem CurrentlyHeldItem => currentlyHeldItem;
     public Transform HeldPosition => heldPosition != null ? heldPosition : transform;
     public float InteractRange => interactRange;
+
+    public bool GameplayInputEnabled => gameplayInputEnabled;
+    public Interactable CurrentInteractable => currentInteractable;
 
     public void SetHeldItem(PickupItem item) => currentlyHeldItem = item;
     public void ClearHeldItem() => currentlyHeldItem = null;
@@ -93,6 +97,13 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (!IsOwner)
             return;
+        
+        playerHUD = FindFirstObjectByType<PlayerHUD>();
+
+        if(playerHUD != null)
+        {
+            playerHUD.RegisterLocalPlayer(this);
+        }
 
         pauseMenu = FindFirstObjectByType<PauseMenuController>();
 
@@ -107,7 +118,10 @@ public class FPSPlayerController : NetworkBehaviour
     {
         if (IsOwner)
         {
-            if (pauseMenu != null)
+            if(playerHUD != null)
+                playerHUD.UnregisterLocalPlayer(this);
+            
+            if(pauseMenu != null)
                 pauseMenu.UnregisterLocalPlayer(this);
 
             SetCursorLocked(false);
@@ -256,6 +270,22 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (IsSpawned && IsOwner)
             SetCursorLocked(enabled);
+    }
+
+    public void RegisterExternalPanel(System.Action closeAction)
+    {
+        if(!IsOwner || pauseMenu == null)
+            return;
+        
+        pauseMenu.RegisterExternalPanel(this, closeAction);
+    }
+
+    public void UnregisterExternalPanel()
+    {
+        if(!IsOwner || pauseMenu == null)
+            return;
+        
+        pauseMenu.UnregisterExternalPanel(this);
     }
 
     private void SetCursorLocked(bool locked)

@@ -29,6 +29,7 @@ public class CocktailPrepStation : Station
     public bool HasGlass => currentGlass != null;
     public float MixProgress => mixProgress;
     public bool IsMixed => currentGlass != null && currentGlass.IsMixed;
+    public DrinkContainer CurrentGlass => currentGlass;
 
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
