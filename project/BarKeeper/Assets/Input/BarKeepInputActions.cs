@@ -448,6 +448,16 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
                     ""interactions"": """",
                     ""initialStateCheck"": false,
                     ""priority"": 0
+                },
+                {
+                    ""name"": ""ShowOrders"",
+                    ""type"": ""Button"",
+                    ""id"": ""c31c6af9-b34c-4b83-9ae5-062805943817"",
+                    ""expectedControlType"": """",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false,
+                    ""priority"": 0
                 }
             ],
             ""bindings"": [
@@ -459,6 +469,17 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""groups"": """",
                     ""action"": ""Pause"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""589587cb-6ee5-4842-8b23-f9afaf3709de"",
+                    ""path"": ""<Keyboard>/tab"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""ShowOrders"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
                 }
@@ -584,6 +605,7 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
         // Global
         m_Global = asset.FindActionMap("Global", throwIfNotFound: true);
         m_Global_Pause = m_Global.FindAction("Pause", throwIfNotFound: true);
+        m_Global_ShowOrders = m_Global.FindAction("ShowOrders", throwIfNotFound: true);
         // Debug
         m_Debug = asset.FindActionMap("Debug", throwIfNotFound: true);
         m_Debug_ToggleBody = m_Debug.FindAction("ToggleBody", throwIfNotFound: true);
@@ -1234,6 +1256,7 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
     private readonly InputActionMap m_Global;
     private List<IGlobalActions> m_GlobalActionsCallbackInterfaces = new List<IGlobalActions>();
     private readonly InputAction m_Global_Pause;
+    private readonly InputAction m_Global_ShowOrders;
     /// <summary>
     /// Provides access to input actions defined in input action map "Global".
     /// </summary>
@@ -1249,6 +1272,10 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
         /// Provides access to the underlying input action "Global/Pause".
         /// </summary>
         public InputAction @Pause => m_Wrapper.m_Global_Pause;
+        /// <summary>
+        /// Provides access to the underlying input action "Global/ShowOrders".
+        /// </summary>
+        public InputAction @ShowOrders => m_Wrapper.m_Global_ShowOrders;
         /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
@@ -1278,6 +1305,9 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
             @Pause.started += instance.OnPause;
             @Pause.performed += instance.OnPause;
             @Pause.canceled += instance.OnPause;
+            @ShowOrders.started += instance.OnShowOrders;
+            @ShowOrders.performed += instance.OnShowOrders;
+            @ShowOrders.canceled += instance.OnShowOrders;
         }
 
         /// <summary>
@@ -1292,6 +1322,9 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
             @Pause.started -= instance.OnPause;
             @Pause.performed -= instance.OnPause;
             @Pause.canceled -= instance.OnPause;
+            @ShowOrders.started -= instance.OnShowOrders;
+            @ShowOrders.performed -= instance.OnShowOrders;
+            @ShowOrders.canceled -= instance.OnShowOrders;
         }
 
         /// <summary>
@@ -1592,6 +1625,13 @@ public partial class @BarKeepInputActions: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnPause(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "ShowOrders" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnShowOrders(InputAction.CallbackContext context);
     }
     /// <summary>
     /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Debug" which allows adding and removing callbacks.

@@ -34,7 +34,7 @@ public class CustomerOrdersHUB : MonoBehaviour
         if(customer == null || !customer.IsSpawned)
             return false;
         
-        return customer.CurrentOrderStatus == OrderStatus.Pending || customer.CurrentOrderStatus == OrderStatus.InPreparation;
+        return customer.CurrentOrderStatus == OrderStatus.InPreparation;
     }
 
     private void AddNewOrders()
