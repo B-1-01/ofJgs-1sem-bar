@@ -141,6 +141,12 @@ public class FPSPlayerController : NetworkBehaviour
                 pauseMenu.UnregisterLocalPlayer(this);
 
             SetCursorLocked(false);
+
+            if(GameInputManager.Instance != null)
+            {
+                GameInputManager.Instance.SetGameplayEnabled(false);
+                GameInputManager.Instance.DisableStationInputs();
+            }
         }
 
         if(GameInputManager.Instance != null)

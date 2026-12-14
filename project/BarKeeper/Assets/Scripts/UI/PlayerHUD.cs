@@ -43,14 +43,36 @@ public class PlayerHUD : MonoBehaviour
         bool canInteract = target != null && target.CanInteract(localPlayer);
         interactionText.gameObject.SetActive(canInteract);
 
-        if(canInteract)
-        {
-            if(GameInputManager.Instance == null)
-                return;
+        
+        if(!canInteract || GameInputManager.Instance == null)
+            return;
             
-            string key = GameInputManager.Instance.Actions.Gameplay.Interact.GetBindingDisplayString();
-            interactionText.SetText($"[{key}] {target.ObjectName}");
+        BarKeepInputActions inputs = GameInputManager.Instance.Actions;
+
+        CustomerNPC customer = target.GetComponentInParent<CustomerNPC>();
+
+        if(customer != null)
+        {
+            string advanceKey = inputs.Shelf.AdvanceOrder.GetBindingDisplayString();
+            string cancelKey = inputs.Shelf.CancelOrder.GetBindingDisplayString();
+
+            switch (customer.CurrentOrderStatus)
+            {
+                case OrderStatus.Pending: interactionText.SetText($"[{advanceKey}] Accept Order\n" + $"[{cancelKey}] Cancel Order");
+                    break;
+
+                case OrderStatus.InPreparation: interactionText.SetText($"[{advanceKey}] Deliver Drink\n" + $"[{cancelKey}] Cancel Order");
+                    break;
+
+                default: interactionText.gameObject.SetActive(false);
+                    break;
+            }
+
+            return;
         }
+
+        string key = inputs.Gameplay.Interact.GetBindingDisplayString();
+        interactionText.SetText($"[{key}] {target.ObjectName}");
     }
 
 }
