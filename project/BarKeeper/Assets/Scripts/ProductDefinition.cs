@@ -28,10 +28,9 @@ public class ProductDefinition : ScriptableObject
     [SerializeField] private GameObject boxPrefab;
 
     [Header("Purchasing & Packaging")]
-    [Min(0f)]
-    [SerializeField] private float purchasePrice;
-    [Min(1)]
-    [SerializeField] private int quantityPerPackage = 1;
+    [Min(0f)][SerializeField] private float purchasePrice;
+    [Min(1)][SerializeField] private int quantityPerPackage = 1;
+    [Min(0f)][SerializeField] private float weight = 0f;
 
     [Header("Initial Content")]
     [SerializeField] private IngredientType ingredientType;
@@ -53,6 +52,7 @@ public class ProductDefinition : ScriptableObject
     public GameObject BoxPrefab => boxPrefab;
     public float PurchasePrice => purchasePrice;
     public int QuantityPerPackage => quantityPerPackage;
+    public float Weight => weight;
     public IngredientType IngredientType => ingredientType;
     public IngredientUnit ContentUnit => contentUnit;
     public float InitialContentAmount => initialContentAmount;
