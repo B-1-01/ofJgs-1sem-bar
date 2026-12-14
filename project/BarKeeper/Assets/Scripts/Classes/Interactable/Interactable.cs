@@ -8,9 +8,7 @@ public abstract class Interactable : NetworkBehaviour
     [Header("Interaction Settings")]
     [SerializeField] private string objectName = "Objeto";
 
-    [Header("Visual Feedback")]
-    [SerializeField] private Outline outline;
-
+    private Outline outline;
     public virtual string ObjectName => objectName;
 
     private void Reset()

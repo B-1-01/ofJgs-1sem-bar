@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d4d1b962a9e7ff4eb5f0729797f1611, type: 3}
+  m_Name: Product_Rum
+  m_EditorClassIdentifier: Assembly-CSharp::ProductDefinition
+  productId: rum
+  displayName: Rum
+  icon: {fileID: 0}
+  category: 0
+  itemPrefab: {fileID: 3462921859246239088, guid: 0dc0b5122ae8a58429f4e745b6616caa, type: 3}
+  boxPrefab: {fileID: 0}
+  purchasePrice: 20
+  quantityPerPackage: 12
+  weight: 0
+  maxShelfQuantity: 12
+  ingredientType: 3
+  contentUnit: 0
+  initialContentAmount: 750
+  destroyIfEmpty: 0
+  glassType: 0

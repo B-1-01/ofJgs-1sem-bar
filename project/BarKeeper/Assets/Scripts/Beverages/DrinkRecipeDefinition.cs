@@ -65,6 +65,10 @@ public class DrinkRecipeDefinition : ScriptableObject
     [Range(0f, 100f)]
     [SerializeField] private float ingredientTolerancePercent = 10f;
 
+    [Header("Economy")]
+    [Min(0f)]
+    [SerializeField] private float defaultPrice = 0f;
+
     public string RecipeId => recipeId;
     public string DisplayName => displayName;
 
@@ -74,4 +78,13 @@ public class DrinkRecipeDefinition : ScriptableObject
     public PreparationMethod Method => method;
     public GlassType PreferredGlass => preferredGlass;
     public float IngredientTolerancePercent => ingredientTolerancePercent;
+    public float DefaultPrice => defaultPrice;
+
+    private void OnValidate()
+    {
+        if (float.IsNaN(defaultPrice) || float.IsInfinity(defaultPrice))
+            defaultPrice = 0f;
+
+        defaultPrice = Mathf.Max(0f, Mathf.Round(defaultPrice * 100f) / 100f);
+    }
 }
