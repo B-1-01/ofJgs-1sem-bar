@@ -67,7 +67,6 @@ public class IngredientContainer : PickupItem, IProductItem
     public event Action<IngredientContainer, float, float> AmountChanged;
     public event Action<IngredientContainer> Emptied;
 
-    public bool IsBox => false;
     public bool IsPartiallyUsed => MaxAmount > Epsilon && !IsFull;
 
     public bool HasEnough(float amount)

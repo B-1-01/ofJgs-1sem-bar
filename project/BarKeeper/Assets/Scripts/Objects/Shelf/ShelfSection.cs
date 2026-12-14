@@ -8,8 +8,8 @@ using UnityEngine;
 /// <summary>
 /// Represents one storage section on an immovable shelf.
 /// Uses the bottom face of its required BoxCollider as the placement ground,
-/// auto-organizes stored items by their real footprint, locks to the first product
-/// placed on it, rejects partially used containers, and unlocks automatically when empty.
+/// auto-organizes stored products by their real footprint, supports unpacking items
+/// one by one from a held Package, rejects partially used containers, and unlocks when empty.
 /// </summary>
 [RequireComponent(typeof(BoxCollider))]
 public class ShelfSection : NetworkBehaviour
@@ -25,11 +25,9 @@ public class ShelfSection : NetworkBehaviour
 
     [Header("Capacity")]
     [Min(0.1f)][SerializeField] private float quantityMultiplier = 1f;
-    [Min(1)][SerializeField] private int boxCapacity = 1;
 
     [Header("Live Readouts (Inspector Debug)")]
     [SerializeField] private string debugAssignedProductId;
-    [SerializeField] private bool debugStoresBoxes;
     [SerializeField] private int debugStoredCount;
     [SerializeField] private int debugActiveCapacity;
     [SerializeField] private Vector2 debugItemFootprint;
@@ -47,12 +45,6 @@ public class ShelfSection : NetworkBehaviour
     // Synchronized server-authoritative state.
     private readonly NetworkVariable<FixedString64Bytes> assignedProductId = new(
         default,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server
-    );
-
-    private readonly NetworkVariable<bool> storesBoxes = new(
-        false,
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Server
     );
@@ -113,10 +105,8 @@ public class ShelfSection : NetworkBehaviour
     }
 
     public float QuantityMultiplier => quantityMultiplier;
-    public int BoxCapacity => boxCapacity;
 
     public string AssignedProductId => assignedProductId.Value.ToString();
-    public bool StoresBoxes => storesBoxes.Value;
     public int ActiveCapacity => activeCapacity.Value;
     public Vector2 StoredItemFootprint => storedItemFootprint.Value;
     public int StoredCount => storedItems.Count;
@@ -169,7 +159,6 @@ public class ShelfSection : NetworkBehaviour
         edgePadding = Mathf.Max(0f, edgePadding);
         itemSpacing = Mathf.Max(0f, itemSpacing);
         quantityMultiplier = Mathf.Max(0.1f, quantityMultiplier);
-        boxCapacity = Mathf.Max(1, boxCapacity);
     }
 
     public override void OnNetworkSpawn()
@@ -184,7 +173,6 @@ public class ShelfSection : NetworkBehaviour
         }
 
         assignedProductId.OnValueChanged += HandleAssignedProductChanged;
-        storesBoxes.OnValueChanged += HandleStoresBoxesChanged;
         activeCapacity.OnValueChanged += HandleActiveCapacityChanged;
         storedItemFootprint.OnValueChanged += HandleFootprintChanged;
         storedItems.OnListChanged += HandleStoredItemsChanged;
@@ -197,7 +185,6 @@ public class ShelfSection : NetworkBehaviour
         ActiveSections.Remove(this);
 
         assignedProductId.OnValueChanged -= HandleAssignedProductChanged;
-        storesBoxes.OnValueChanged -= HandleStoresBoxesChanged;
         activeCapacity.OnValueChanged -= HandleActiveCapacityChanged;
         storedItemFootprint.OnValueChanged -= HandleFootprintChanged;
         storedItems.OnListChanged -= HandleStoredItemsChanged;
@@ -213,17 +200,11 @@ public class ShelfSection : NetworkBehaviour
 
     /// <summary>
     /// Calculates the target capacity for a product using ProductDefinition.MaxShelfQuantity * quantityMultiplier (floored).
-    /// Returns 0 if the product is not allowed on this section in the requested mode.
+    /// Returns 0 if the product is not allowed on shelves.
     /// </summary>
-    public int GetCapacityForProduct(ProductDefinition product, bool isBox)
+    public int GetCapacityForProduct(ProductDefinition product)
     {
-        if (product == null)
-            return 0;
-
-        if (isBox)
-            return Mathf.Max(0, Mathf.FloorToInt(boxCapacity * quantityMultiplier));
-
-        if (!product.AllowOnShelf)
+        if (product == null || !product.AllowOnShelf)
             return 0;
 
         return Mathf.Max(0, Mathf.FloorToInt(product.MaxShelfQuantity * quantityMultiplier));
@@ -232,20 +213,17 @@ public class ShelfSection : NetworkBehaviour
     /// <summary>
     /// Checks whether this section can currently accept a product.
     /// </summary>
-    public bool CanAcceptProduct(ProductDefinition product, bool isBox)
+    public bool CanAcceptProduct(ProductDefinition product)
     {
         if (product == null || !TryCreateProductKey(product.ProductId, out FixedString64Bytes productKey))
             return false;
 
-        int capacityForProduct = GetCapacityForProduct(product, isBox);
+        int capacityForProduct = GetCapacityForProduct(product);
         if (capacityForProduct <= 0)
             return false;
 
         if (IsEmpty)
             return true;
-
-        if (storesBoxes.Value != isBox)
-            return false;
 
         if (!assignedProductId.Value.Equals(productKey))
             return false;
@@ -255,8 +233,8 @@ public class ShelfSection : NetworkBehaviour
     }
 
     /// <summary>
-    /// Checks whether this section can currently accept the given PickupItem.
-    /// Rejects non-products, blacklisted singular items, partially used packages, wrong products, and full sections.
+    /// Checks whether this section can currently accept the given singular PickupItem.
+    /// Rejects Packages, non-products, blacklisted items, partially used containers, wrong products, and full sections.
     /// </summary>
     public bool CanAcceptItem(PickupItem item)
     {
@@ -272,97 +250,131 @@ public class ShelfSection : NetworkBehaviour
         if (IsItemStoredHere(item))
             return false;
 
-        return CanAcceptProduct(productItem.ProductDefinition, productItem.IsBox);
+        return CanAcceptProduct(productItem.ProductDefinition);
     }
 
     /// <summary>
-    /// Computes the preview pose for a held item and whether placement is allowed.
-    /// Returns true whenever a ghost preview can be displayed (yellow if allowed, red if rejected).
+    /// Checks whether at least 1 item can currently be unpacked from the given Package into this section.
     /// </summary>
-    public bool TryGetPlacementPreviewPose(
-        PickupItem item,
-        out Vector3 worldPosition,
-        out Quaternion worldRotation,
-        out bool isAllowed)
+    public bool CanUnpackPackage(Package package)
     {
-        worldPosition = SurfaceOriginWorld;
-        worldRotation = alignRotationToSurface ? transform.rotation : (item != null ? item.transform.rotation : transform.rotation);
-        isAllowed = false;
-
-        if (item == null || !item.IsSpawned)
+        if (package == null || !package.IsSpawned || package.IsEmpty)
             return false;
 
-        isAllowed = CanAcceptItem(item);
+        ProductDefinition product = package.ProductDefinition;
+        if (!CanAcceptProduct(product))
+            return false;
 
-        Vector3 surfacePos;
+        if (product.ItemPrefab == null)
+            return false;
 
-        if (isAllowed)
+        if (!product.ItemPrefab.TryGetComponent(out PickupItem prefabItem) ||
+            prefabItem is not IProductItem ||
+            product.ItemPrefab.GetComponent<NetworkObject>() == null)
         {
-            IProductItem productItem = (IProductItem)item;
-            ProductDefinition product = productItem.ProductDefinition;
-            bool isBox = productItem.IsBox;
+            return false;
+        }
 
-            Vector2 footprint;
-            int totalSlots;
-            int slotIndex;
+        return true;
+    }
 
-            if (IsEmpty)
-            {
-                footprint = MeasureItemFootprint(item);
-                int targetCapacity = GetCapacityForProduct(product, isBox);
-                totalSlots = CalculateEffectiveCapacity(targetCapacity, footprint);
-                slotIndex = 0;
-            }
-            else
-            {
-                footprint = storedItemFootprint.Value;
-                totalSlots = Mathf.Max(1, activeCapacity.Value);
-                slotIndex = IsServer ? FindFirstFreeSlot() : FindFirstFreeSlotClient(totalSlots, footprint);
-            }
+    /// <summary>
+    /// Computes the world position and rotation where a singular PickupItem would be placed next.
+    /// Returns false if placement is not allowed.
+    /// </summary>
+    public bool TryGetNextSlotPose(PickupItem item, out Vector3 worldPosition, out Quaternion worldRotation)
+    {
+        worldPosition = SurfaceOriginWorld;
+        worldRotation = alignRotationToSurface
+            ? transform.rotation
+            : (item != null ? item.transform.rotation : transform.rotation);
 
-            if (totalSlots <= 0 || slotIndex < 0)
-            {
-                isAllowed = false;
-                surfacePos = SurfaceOriginWorld;
-            }
-            else
-            {
-                surfacePos = CalculateSlotWorldPosition(slotIndex, totalSlots, footprint);
-            }
+        if (!CanAcceptItem(item))
+            return false;
+
+        IProductItem productItem = (IProductItem)item;
+        ProductDefinition product = productItem.ProductDefinition;
+
+        Vector2 footprint;
+        int totalSlots;
+        int slotIndex;
+
+        if (IsEmpty)
+        {
+            footprint = MeasureItemFootprint(item);
+            int targetCapacity = GetCapacityForProduct(product);
+            totalSlots = CalculateEffectiveCapacity(targetCapacity, footprint);
+            slotIndex = 0;
         }
         else
         {
-            // Rejected item: show red ghost at next open slot if one exists, otherwise centered on the board.
-            if (!IsEmpty && !IsFull && activeCapacity.Value > 0)
-            {
-                int totalSlots = activeCapacity.Value;
-                Vector2 footprint = storedItemFootprint.Value;
-                int freeSlot = IsServer ? FindFirstFreeSlot() : FindFirstFreeSlotClient(totalSlots, footprint);
-                surfacePos = freeSlot >= 0
-                    ? CalculateSlotWorldPosition(freeSlot, totalSlots, footprint)
-                    : SurfaceOriginWorld;
-            }
-            else
-            {
-                surfacePos = SurfaceOriginWorld;
-            }
+            footprint = storedItemFootprint.Value;
+            totalSlots = Mathf.Max(1, activeCapacity.Value);
+            slotIndex = IsServer ? FindFirstFreeSlot() : FindFirstFreeSlotClient(totalSlots, footprint);
         }
 
+        if (totalSlots <= 0 || slotIndex < 0)
+            return false;
+
+        Vector3 surfacePos = CalculateSlotWorldPosition(slotIndex, totalSlots, footprint);
         float bottomOffset = EstimateBottomOffset(item);
         worldPosition = surfacePos + transform.up * bottomOffset;
         return true;
     }
 
     /// <summary>
-    /// Computes the world position and rotation where an allowed item would be placed next.
+    /// Computes the preview prefab, world position, and rotation for unpacking 1 item from a held Package.
+    /// Returns false if unpacking is not allowed (empty package, wrong product, full section, or missing ItemPrefab).
     /// </summary>
-    public bool TryGetNextSlotPose(PickupItem item, out Vector3 worldPosition, out Quaternion worldRotation)
+    public bool TryGetUnpackPreviewPose(
+        Package package,
+        out GameObject itemPrefab,
+        out Vector3 worldPosition,
+        out Quaternion worldRotation)
     {
-        return TryGetPlacementPreviewPose(item, out worldPosition, out worldRotation, out bool isAllowed) && isAllowed;
+        itemPrefab = null;
+        worldPosition = SurfaceOriginWorld;
+        worldRotation = transform.rotation;
+
+        if (!CanUnpackPackage(package))
+            return false;
+
+        ProductDefinition product = package.ProductDefinition;
+        itemPrefab = product.ItemPrefab;
+
+        worldRotation = alignRotationToSurface
+            ? transform.rotation
+            : itemPrefab.transform.rotation;
+
+        Vector2 footprint;
+        int totalSlots;
+        int slotIndex;
+
+        if (IsEmpty)
+        {
+            footprint = MeasurePrefabFootprint(itemPrefab);
+            int targetCapacity = GetCapacityForProduct(product);
+            totalSlots = CalculateEffectiveCapacity(targetCapacity, footprint);
+            slotIndex = 0;
+        }
+        else
+        {
+            footprint = storedItemFootprint.Value;
+            totalSlots = Mathf.Max(1, activeCapacity.Value);
+            slotIndex = IsServer ? FindFirstFreeSlot() : FindFirstFreeSlotClient(totalSlots, footprint);
+        }
+
+        if (totalSlots <= 0 || slotIndex < 0)
+            return false;
+
+        Vector3 surfacePos = CalculateSlotWorldPosition(slotIndex, totalSlots, footprint);
+        float bottomOffset = EstimatePrefabBottomOffset(itemPrefab);
+        worldPosition = surfacePos + transform.up * bottomOffset;
+        return true;
     }
 
     /// <summary>
-    /// Requests storing the player's currently held item onto this shelf section.
+    /// Requests storing the player's currently held singular item onto this shelf section.
     /// </summary>
     public void RequestStoreHeldItem(FPSPlayerController player)
     {
@@ -397,6 +409,43 @@ public class ShelfSection : NetworkBehaviour
             return;
 
         ServerTryStoreItem(item);
+    }
+
+    /// <summary>
+    /// Requests unpacking 1 item from the player's currently held Package onto this shelf section.
+    /// </summary>
+    public void RequestUnpackOne(FPSPlayerController player)
+    {
+        if (!IsSpawned || player == null || !player.IsSpawned || !player.IsOwner)
+            return;
+
+        if (player.CurrentlyHeldItem is not Package heldPackage || !heldPackage.IsSpawned)
+            return;
+
+        RequestUnpackOneRpc(player.NetworkObjectId, heldPackage.NetworkObjectId);
+    }
+
+    [Rpc(SendTo.Server)]
+    private void RequestUnpackOneRpc(ulong playerObjectId, ulong packageObjectId, RpcParams rpcParams = default)
+    {
+        if (!IsServer || !IsSpawned)
+            return;
+
+        ulong senderId = rpcParams.Receive.SenderClientId;
+
+        if (!TryValidateRequestingPlayer(playerObjectId, senderId, out FPSPlayerController player))
+            return;
+
+        if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(packageObjectId, out NetworkObject packageNetObj))
+            return;
+
+        if (!packageNetObj.TryGetComponent(out Package package) || !package.IsSpawned)
+            return;
+
+        if (!package.IsHeldBy(senderId) || player.CurrentlyHeldItem != package)
+            return;
+
+        ServerTryUnpackOne(package);
     }
 
     /// <summary>
@@ -458,7 +507,64 @@ public class ShelfSection : NetworkBehaviour
     }
 
     /// <summary>
-    /// Attempts to store a PickupItem in the first available auto-organized slot on the server.
+    /// Spawns 1 item from the given Package and stores it in the next available slot on the server.
+    /// If there is no space left, nothing is taken from the Package and the remainder stays inside.
+    /// </summary>
+    public bool ServerTryUnpackOne(Package package)
+    {
+        if (!IsServer || !IsSpawned || package == null || !package.IsSpawned)
+            return false;
+
+        CleanupStaleOccupants();
+
+        if (!CanUnpackPackage(package))
+        {
+            ProductDefinition def = package.ProductDefinition;
+            if (def != null && def.ItemPrefab == null)
+            {
+                Debug.LogWarning($"[ShelfSection] Cannot unpack '{def.DisplayName}' — ItemPrefab is not assigned on ProductDefinition.", this);
+            }
+            return false;
+        }
+
+        if (!IsEmpty && FindFirstFreeSlot() < 0)
+            return false;
+
+        ProductDefinition product = package.ProductDefinition;
+        Quaternion spawnRot = alignRotationToSurface
+            ? transform.rotation
+            : product.ItemPrefab.transform.rotation;
+
+        GameObject spawnedObj = Instantiate(product.ItemPrefab, SurfaceOriginWorld, spawnRot);
+        if (!spawnedObj.TryGetComponent(out NetworkObject netObj) ||
+            !spawnedObj.TryGetComponent(out PickupItem spawnedItem))
+        {
+            Debug.LogError($"[ShelfSection] ItemPrefab on '{product.DisplayName}' must have NetworkObject and PickupItem.", this);
+            Destroy(spawnedObj);
+            return false;
+        }
+
+        netObj.Spawn(true);
+
+        if (!ServerTryStoreItem(spawnedItem))
+        {
+            netObj.Despawn();
+            return false;
+        }
+
+        // Only decrement the package after the spawned item is safely stored on the shelf.
+        package.ServerTryTakeOne(out _);
+
+        Debug.Log(
+            $"[ShelfSection] Unpacked 1 '{product.DisplayName}' into '{name}' ({StoredCount}/{ActiveCapacity}) " +
+            $"| Package remaining: {package.RemainingQuantity}/{package.MaxQuantity}",
+            this);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Attempts to store a singular PickupItem in the first available auto-organized slot on the server.
     /// Locks the section to the item's product type and size layout if it was empty.
     /// </summary>
     public bool ServerTryStoreItem(PickupItem item)
@@ -473,12 +579,11 @@ public class ShelfSection : NetworkBehaviour
 
         IProductItem productItem = (IProductItem)item;
         ProductDefinition product = productItem.ProductDefinition;
-        bool isBox = productItem.IsBox;
 
         if (!TryCreateProductKey(product.ProductId, out FixedString64Bytes productKey))
             return false;
 
-        int targetCapacity = GetCapacityForProduct(product, isBox);
+        int targetCapacity = GetCapacityForProduct(product);
         if (targetCapacity <= 0)
             return false;
 
@@ -504,7 +609,6 @@ public class ShelfSection : NetworkBehaviour
                 return false;
 
             assignedProductId.Value = productKey;
-            storesBoxes.Value = isBox;
             storedItemFootprint.Value = measuredFootprint;
             activeCapacity.Value = effectiveCapacity;
             EnsureSlotListSize(effectiveCapacity);
@@ -533,7 +637,7 @@ public class ShelfSection : NetworkBehaviour
         SubscribeToItem(item);
 
         Debug.Log(
-            $"[ShelfSection] Stored '{product.DisplayName}' (Box: {isBox}) on '{name}' " +
+            $"[ShelfSection] Stored '{product.DisplayName}' on '{name}' " +
             $"at slot {slotIndex + 1}/{totalSlots} | Assigned: {assignedProductId.Value} ({StoredCount}/{totalSlots})",
             this);
 
@@ -699,6 +803,84 @@ public class ShelfSection : NetworkBehaviour
         return new Vector2(
             Mathf.Max(MinFootprintDimension, spanX),
             Mathf.Max(MinFootprintDimension, spanZ));
+    }
+
+    private static Vector2 MeasurePrefabFootprint(GameObject prefab)
+    {
+        if (!TryGetPrefabLocalBounds(prefab, out Bounds localBounds))
+            return new Vector2(0.12f, 0.12f);
+
+        return new Vector2(
+            Mathf.Max(MinFootprintDimension, localBounds.size.x),
+            Mathf.Max(MinFootprintDimension, localBounds.size.z));
+    }
+
+    private static float EstimatePrefabBottomOffset(GameObject prefab)
+    {
+        if (!TryGetPrefabLocalBounds(prefab, out Bounds localBounds))
+            return 0f;
+
+        return Mathf.Max(0f, -localBounds.min.y);
+    }
+
+    /// <summary>
+    /// Computes combined mesh bounds in prefab-root scaled space (works on uninstantiated prefab assets
+    /// where Collider.bounds / Renderer.bounds would otherwise be zero).
+    /// </summary>
+    private static bool TryGetPrefabLocalBounds(GameObject prefab, out Bounds combinedBounds)
+    {
+        combinedBounds = default;
+        if (prefab == null)
+            return false;
+
+        MeshFilter[] meshFilters = prefab.GetComponentsInChildren<MeshFilter>(false);
+        if (meshFilters == null || meshFilters.Length == 0)
+            return false;
+
+        Transform root = prefab.transform;
+        Matrix4x4 worldToRootUnscaled = Matrix4x4.TRS(root.position, root.rotation, Vector3.one).inverse;
+        bool hasBounds = false;
+
+        for (int i = 0; i < meshFilters.Length; i++)
+        {
+            MeshFilter mf = meshFilters[i];
+            if (mf == null || mf.sharedMesh == null)
+                continue;
+
+            MeshRenderer mr = mf.GetComponent<MeshRenderer>();
+            if (mr == null || !mr.enabled)
+                continue;
+
+            Bounds meshBounds = mf.sharedMesh.bounds;
+            Matrix4x4 toRootSpace = worldToRootUnscaled * mf.transform.localToWorldMatrix;
+
+            Vector3 c = meshBounds.center;
+            Vector3 e = meshBounds.extents;
+
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 corner = toRootSpace.MultiplyPoint3x4(
+                            new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+
+                        if (!hasBounds)
+                        {
+                            combinedBounds = new Bounds(corner, Vector3.zero);
+                            hasBounds = true;
+                        }
+                        else
+                        {
+                            combinedBounds.Encapsulate(corner);
+                        }
+                    }
+                }
+            }
+        }
+
+        return hasBounds;
     }
 
     private float EstimateBottomOffset(PickupItem item)
@@ -939,7 +1121,6 @@ public class ShelfSection : NetworkBehaviour
         slotOccupants.Clear();
         storedItems.Clear();
         assignedProductId.Value = default;
-        storesBoxes.Value = false;
         activeCapacity.Value = 0;
         storedItemFootprint.Value = Vector2.zero;
     }
@@ -997,12 +1178,6 @@ public class ShelfSection : NetworkBehaviour
         ContentsChanged?.Invoke(this);
     }
 
-    private void HandleStoresBoxesChanged(bool previous, bool current)
-    {
-        UpdateDebugReadouts();
-        ContentsChanged?.Invoke(this);
-    }
-
     private void HandleActiveCapacityChanged(int previous, int current)
     {
         UpdateDebugReadouts();
@@ -1024,7 +1199,6 @@ public class ShelfSection : NetworkBehaviour
     private void UpdateDebugReadouts()
     {
         debugAssignedProductId = AssignedProductId;
-        debugStoresBoxes = storesBoxes.Value;
         debugStoredCount = storedItems.Count;
         debugActiveCapacity = activeCapacity.Value;
         debugItemFootprint = storedItemFootprint.Value;
@@ -1103,7 +1277,7 @@ public class ShelfSection : NetworkBehaviour
         Gizmos.DrawLine(arrowTip, arrowTip - transform.forward * 0.05f + transform.right * 0.035f);
         Gizmos.DrawLine(arrowTip, arrowTip - transform.forward * 0.05f - transform.right * 0.035f);
 
-        // Draw computed item-sized slots only once a product is assigned.
+        // Draw computed item-sized slots once a product is assigned.
         if (Application.isPlaying && !IsEmpty && activeCapacity.Value > 0)
         {
             int slotCount = activeCapacity.Value;
@@ -1125,8 +1299,8 @@ public class ShelfSection : NetworkBehaviour
         if (showSceneLabel && (isSelected || Application.isPlaying))
         {
             string label = Application.isPlaying && !IsEmpty
-                ? $"{AssignedProductId} ({(StoresBoxes ? "Box" : "Item")}) {StoredCount}/{ActiveCapacity}"
-                : $"Empty (x{quantityMultiplier:0.##} | Boxes {Mathf.FloorToInt(boxCapacity * quantityMultiplier)})";
+                ? $"{AssignedProductId} {StoredCount}/{ActiveCapacity}"
+                : $"Empty (x{quantityMultiplier:0.##})";
 
             UnityEditor.Handles.Label(origin + transform.up * 0.12f, label);
         }
@@ -1177,15 +1351,15 @@ public class ShelfSection : NetworkBehaviour
             string reason = def == null
                 ? "Missing ProductDefinition"
                 : p.IsPartiallyUsed
-                    ? "Package is partially used"
-                    : (!p.IsBox && !def.AllowOnShelf)
-                        ? "Not allowed singularly on shelf (MaxShelfQuantity == 0)"
+                    ? "Item is partially used"
+                    : !def.AllowOnShelf
+                        ? "Not allowed on shelf (MaxShelfQuantity == 0)"
                         : IsFull
                             ? "Section is full"
                             : $"Section is locked to '{AssignedProductId}'";
 
             Debug.LogWarning(
-                $"[ShelfSection] Rejected '{nearest.ObjectName}' (ProductId: '{id}', IsBox: {p.IsBox}) on '{name}' " +
+                $"[ShelfSection] Rejected '{nearest.ObjectName}' (ProductId: '{id}') on '{name}' " +
                 $"| Reason: {reason} | Current: '{AssignedProductId}' ({StoredCount}/{ActiveCapacity})",
                 this);
         }
