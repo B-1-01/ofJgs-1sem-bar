@@ -1,3 +1,4 @@
+using System;
 using Unity.Netcode;
 using Unity.Netcode.Components;
 using UnityEngine;
@@ -19,6 +20,13 @@ public class PickupItem : Interactable
         NetworkVariableWritePermission.Server
     );
 
+    // Mantém o objeto fisicamente congelado em todos os clientes.
+    private readonly NetworkVariable<bool> isLockedInPlace = new(
+        false,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
     private Rigidbody rb;
     private Collider itemCollider;
     private NetworkTransform netTransform;
@@ -26,9 +34,14 @@ public class PickupItem : Interactable
 
     public bool IsHeld => holderClientId.Value != NoHolder;
     public bool IsHeldBy(ulong clientId) => holderClientId.Value == clientId;
+    public bool IsLockedInPlace => isLockedInPlace.Value;
+    public ShelfSection CurrentShelfSection { get; private set; }
     public virtual float Weight => weight;
     protected virtual bool CanBePickedUp => true;
     protected virtual bool PredictPickupLocally => true;
+
+    public event Action<PickupItem, ulong, ulong> HolderChanged;
+    public event Action<PickupItem> Despawning;
 
     protected override void Awake()
     {
@@ -42,6 +55,7 @@ public class PickupItem : Interactable
     {
         base.OnNetworkSpawn();
         holderClientId.OnValueChanged += OnHolderChanged;
+        isLockedInPlace.OnValueChanged += OnLockedInPlaceChanged;
         UpdatePhysicalState();
 
         if (IsServer)
@@ -50,10 +64,39 @@ public class PickupItem : Interactable
         }
     }
 
+    /// <summary>
+    /// Tracks which shelf section currently owns this item on the server,
+    /// automatically detaching it from any previous section to avoid stale slot locks.
+    /// </summary>
+    public void ServerSetShelfSection(ShelfSection newSection)
+    {
+        if (!IsServer)
+            return;
+
+        if (CurrentShelfSection == newSection)
+            return;
+
+        ShelfSection previous = CurrentShelfSection;
+        CurrentShelfSection = newSection;
+
+        if (previous != null)
+        {
+            previous.ServerTryRemoveItem(this);
+        }
+    }
+
     public override void OnNetworkDespawn()
     {
+        if (IsServer && CurrentShelfSection != null)
+        {
+            ServerSetShelfSection(null);
+        }
+
+        Despawning?.Invoke(this);
+
         base.OnNetworkDespawn();
         holderClientId.OnValueChanged -= OnHolderChanged;
+        isLockedInPlace.OnValueChanged -= OnLockedInPlaceChanged;
 
         if (IsServer && NetworkManager != null)
         {
@@ -127,6 +170,8 @@ public class PickupItem : Interactable
         if (sqrDist > maxRange * maxRange + 2f)
             return;
 
+        ServerSetShelfSection(null);
+        isLockedInPlace.Value = false;
         holderClientId.Value = senderId;
         AttachLocallyTo(player);
     }
@@ -166,6 +211,8 @@ public class PickupItem : Interactable
 
     protected virtual void ServerDrop(Vector3 velocity)
     {
+        ServerSetShelfSection(null);
+        isLockedInPlace.Value = false;
         holderClientId.Value = NoHolder;
         DetachLocally();
 
@@ -179,6 +226,8 @@ public class PickupItem : Interactable
     
     protected virtual void ServerPlaceAtRpc(Vector3 position, Quaternion rotation)
     {
+        ServerSetShelfSection(null);
+        isLockedInPlace.Value = false;
         transform.SetPositionAndRotation(position, rotation);
 
         holderClientId.Value = NoHolder;
@@ -190,6 +239,11 @@ public class PickupItem : Interactable
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
         }
+    }
+
+    private void OnLockedInPlaceChanged(bool previous, bool current)
+    {
+        UpdatePhysicalState();
     }
 
     private void OnHolderChanged(ulong previous, ulong current)
@@ -213,6 +267,8 @@ public class PickupItem : Interactable
         {
             DetachLocally();
         }
+
+        HolderChanged?.Invoke(this, previous, current);
     }
 
     /// <summary>
@@ -278,19 +334,20 @@ public class PickupItem : Interactable
     {
         bool isHeld = IsHeld;
         bool isUnavailable = isHeld || !CanBePickedUp;
+        bool shouldBeKinematic = isUnavailable || isLockedInPlace.Value;
 
         if (itemCollider != null)
             itemCollider.enabled = !isUnavailable;
 
         if (rb != null)
         {
-            if (!rb.isKinematic && isUnavailable)
+            if (!rb.isKinematic && shouldBeKinematic)
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }
 
-            rb.isKinematic = isUnavailable;
+            rb.isKinematic = shouldBeKinematic;
         }
 
         if (netTransform != null)
@@ -313,22 +370,37 @@ public class PickupItem : Interactable
     {
         if (!IsServer) return;
 
+        if (targetTransform == null)
+        {
+            isLockedInPlace.Value = false;
+            holderClientId.Value = NoHolder;
+            DetachLocally();
+            UpdatePhysicalState();
+            return;
+        }
+
+        ServerPlaceAt(targetTransform.position, targetTransform.rotation, makeKinematic);
+    }
+
+    /// <summary>
+    /// Coloca o objeto numa posição e rotação específicas pelo servidor (ex: slot de prateleira),
+    /// libertando-o do jogador e sincronizando o estado congelado (kinematic) com todos os clientes.
+    /// </summary>
+    public virtual void ServerPlaceAt(Vector3 position, Quaternion rotation, bool makeKinematic = true)
+    {
+        if (!IsServer) return;
+
+        isLockedInPlace.Value = makeKinematic;
         holderClientId.Value = NoHolder;
         DetachLocally();
 
-        if (targetTransform != null)
+        if (netTransform != null && IsSpawned)
         {
-            transform.SetPositionAndRotation(targetTransform.position, targetTransform.rotation);
+            netTransform.Teleport(position, rotation, transform.localScale);
         }
-
-        if (rb != null)
+        else
         {
-            if (!rb.isKinematic)
-            {
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-            }
-            rb.isKinematic = makeKinematic;
+            transform.SetPositionAndRotation(position, rotation);
         }
 
         UpdatePhysicalState();
