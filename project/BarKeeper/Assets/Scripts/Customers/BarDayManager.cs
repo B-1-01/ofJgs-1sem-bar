@@ -215,7 +215,7 @@ public class BarDayManager : NetworkBehaviour
     /// <summary>
     /// Request to start the day through a call to the server for the Client.
     /// </summary>
-    [Rpc(SendTo.Server)]
+    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
     private void RequestStartDayRpc()
     {
         StartDay();

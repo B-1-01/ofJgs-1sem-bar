@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,9 +14,9 @@ public class BarDayUI : MonoBehaviour
 
     private FPSPlayerController interactingPlayer;
 
-    [SerializeField] private TMP_Text dayText;
-    [SerializeField] private TMP_Text timerText;
-    [SerializeField] private TMP_Text stateText;
+    [SerializeField] private List<TMP_Text> dayText;
+    [SerializeField] private List<TMP_Text> timerText;
+    [SerializeField] private List<TMP_Text> stateText;
     [SerializeField] private Button StartDayButton;
     [SerializeField] private Button CloseButton;
 
@@ -26,14 +28,18 @@ public class BarDayUI : MonoBehaviour
 
     private void Update()
     {
-        if (dayManager == null)
+        if (dayManager == null || !dayManager.IsSpawned)
         {
             return;
         }
 
         if(dayText != null)
         {
-            dayText.text = $"DAY {dayManager.CurrentDay}";
+            foreach(TMP_Text text in dayText)
+            {
+                text.SetText("DAY {0}", dayManager.CurrentDay);
+            }
+            
         }
 
         if(StartDayButton != null)
@@ -56,48 +62,72 @@ public class BarDayUI : MonoBehaviour
             case BarDayState.Preparation:
                 if(timerText != null)
                 {
-                    timerText.text = "--:--";
+                    foreach(TMP_Text text in timerText)
+                    {
+                        text.SetText("--:--");
+                    }
                 }
 
                 if(stateText != null)
                 {
-                    stateText.text = "PREPARATION";
+                    foreach(TMP_Text text in stateText)
+                    {
+                        text.SetText("PREPARATION");
+                    }
                 }
                 break;
 
             case BarDayState.Open:
                 if(timerText != null)
                 {
-                    timerText.text = FormatTime(dayManager.TimeRemaining);
+                    foreach(TMP_Text text in timerText)
+                    {
+                        text.SetText(FormatTime(dayManager.TimeRemaining));
+                    }
                 }
 
                 if(stateText != null)
                 {
-                    stateText.text = "BAR OPEN";
+                    foreach(TMP_Text text in stateText)
+                    {
+                        text.SetText("BAR OPEN");
+                    }
                 }
                 break;
 
             case BarDayState.Closing:
                 if(timerText != null)
                 {
-                    timerText.text = FormatTime(dayManager.TimeRemaining);;
+                    foreach(TMP_Text text in timerText)
+                    {
+                        text.SetText(FormatTime(dayManager.TimeRemaining));
+                    }
                 }
 
                 if(stateText != null)
                 {
-                    stateText.text = "CLOSING";
+                    foreach(TMP_Text text in stateText)
+                    {
+                        text.SetText("CLOSING");
+                    }
                 }
                 break;
 
             case BarDayState.DayEnded:
                 if(timerText != null)
                 {
-                    timerText.text = "00:00";
+                    foreach(TMP_Text text in timerText)
+                    {
+                        text.SetText("00:00");
+                    }
                 }
 
                 if(stateText != null)
                 {
-                    stateText.text = "DAY ENDED";
+                    foreach(TMP_Text text in stateText)
+                    {
+                        text.SetText("DAY ENDED");
+                    }
                 }
                 break;
         }
@@ -113,6 +143,7 @@ public class BarDayUI : MonoBehaviour
         interactingPlayer = player;
 
         dayControlPanel.SetActive(true);
+        interactingPlayer.RegisterExternalPanel(CloseDayControlPanel);
         interactingPlayer.SetGameplayInputEnabled(false);
     }
 
@@ -127,6 +158,7 @@ public class BarDayUI : MonoBehaviour
 
         if (interactingPlayer != null)
         {
+            interactingPlayer.UnregisterExternalPanel();
             interactingPlayer.SetGameplayInputEnabled(true);
             interactingPlayer = null;
         }

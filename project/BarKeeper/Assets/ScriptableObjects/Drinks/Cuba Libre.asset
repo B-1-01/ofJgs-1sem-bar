@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Cuba Libre
   m_EditorClassIdentifier: Assembly-CSharp::DrinkRecipeDefinition
   recipeId: CubaLibre
-  displayName: Cube Libre
+  displayName: Cuba Libre
   ingredients:
   - ingredient: 3
     quantity: 100

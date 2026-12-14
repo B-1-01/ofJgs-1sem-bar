@@ -229,8 +229,22 @@ public class IngredientContainer : PickupItem, IProductItem
 
         if (IsEmpty && productDefinition != null && productDefinition.DestroyIfEmpty)
         {
-            NetworkObject.Despawn();
+            if (NetworkObject.InScenePlaced)
+            {
+                HideDepletedSceneContainerRpc();
+                NetworkObject.Despawn(false);
+            }
+            else
+            {
+                NetworkObject.Despawn(true);
+            }
         }
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void HideDepletedSceneContainerRpc()
+    {
+        gameObject.SetActive(false);
     }
 
     private void HandleMaxAmountChanged(float previousValue, float newValue)

@@ -34,6 +34,7 @@ public class FPSPlayerController : NetworkBehaviour
     private Rigidbody rb;
     private AudioListener audioListener;
     private PauseMenuController pauseMenu;
+    private PlayerHUD playerHUD;
 
     private Vector2 moveInput;
     private float cameraPitch;
@@ -46,12 +47,16 @@ public class FPSPlayerController : NetworkBehaviour
     private readonly ShelfPlacementPreview shelfPreview = new();
     private bool isRestrictedAction;
 
+    private BarKeepInputActions Inputs => GameInputManager.Instance.Actions;
+
     public bool HasHeldItem => currentlyHeldItem != null;
     public PickupItem CurrentItem => currentlyHeldItem;
     public PickupItem CurrentlyHeldItem => currentlyHeldItem;
     public Transform HeldPosition => heldPosition != null ? heldPosition : transform;
     public float InteractRange => interactRange;
 
+    public bool GameplayInputEnabled => gameplayInputEnabled;
+    public Interactable CurrentInteractable => currentInteractable;
     /// <summary>
     /// Ready for crosshair / HUD UI feedback.
     /// </summary>
@@ -104,6 +109,13 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (!IsOwner)
             return;
+        
+        playerHUD = FindFirstObjectByType<PlayerHUD>();
+
+        if(playerHUD != null)
+        {
+            playerHUD.RegisterLocalPlayer(this);
+        }
 
         pauseMenu = FindFirstObjectByType<PauseMenuController>();
 
@@ -122,10 +134,25 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (IsOwner)
         {
-            if (pauseMenu != null)
+            if(playerHUD != null)
+                playerHUD.UnregisterLocalPlayer(this);
+            
+            if(pauseMenu != null)
                 pauseMenu.UnregisterLocalPlayer(this);
 
             SetCursorLocked(false);
+
+            if(GameInputManager.Instance != null)
+            {
+                GameInputManager.Instance.SetGameplayEnabled(false);
+                GameInputManager.Instance.DisableStationInputs();
+            }
+        }
+
+        if(GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.SetGameplayEnabled(false);
+            GameInputManager.Instance.DisableStationInputs();
         }
 
         if (playerCamera != null)
@@ -141,6 +168,9 @@ public class FPSPlayerController : NetworkBehaviour
     private void Update()
     {
         if (!IsSpawned || !IsOwner)
+            return;
+
+        if(GameInputManager.Instance == null)
             return;
 
         HandleDebugInput();
@@ -193,30 +223,16 @@ public class FPSPlayerController : NetworkBehaviour
     /// <summary>L� o movimento atrav�s das teclas WASD e normaliza o vetor para evitar maior velocidade na diagonal.</summary>
     private void ReadMovementInput()
     {
-        if (Keyboard.current == null)
-        {
-            moveInput = Vector2.zero;
-            return;
-        }
-
-        float horizontal = 0f;
-        float vertical = 0f;
-
-        if (Keyboard.current.wKey.isPressed) vertical += 1f;
-        if (Keyboard.current.sKey.isPressed) vertical -= 1f;
-        if (Keyboard.current.aKey.isPressed) horizontal -= 1f;
-        if (Keyboard.current.dKey.isPressed) horizontal += 1f;
-
-        moveInput = Vector2.ClampMagnitude(new Vector2(horizontal, vertical), 1f);
+        moveInput = Inputs.Gameplay.Move.ReadValue<Vector2>();
     }
 
     /// <summary>Utiliza o movimento do rato para rodar horizontalmente a c�psula e controlar a inclina��o vertical da c�mara.</summary>
     private void HandleLook()
     {
-        if (Mouse.current == null || playerCamera == null)
+        if (playerCamera == null)
             return;
 
-        Vector2 mouseDelta = Mouse.current.delta.ReadValue();
+        Vector2 mouseDelta = Inputs.Gameplay.Look.ReadValue<Vector2>();
 
         pendingYaw += mouseDelta.x * mouseSensitivity;
 
@@ -237,7 +253,7 @@ public class FPSPlayerController : NetworkBehaviour
         if (Keyboard.current == null)
             return;
 
-        if (Keyboard.current.f3Key.wasPressedThisFrame)
+        if (Inputs.Debug.ToggleBody.WasPressedThisFrame())
         {
             showLocalBody = !showLocalBody;
             UpdateBodyVisibility();
@@ -248,12 +264,12 @@ public class FPSPlayerController : NetworkBehaviour
         if (gameplayInputEnabled &&
             currentlyHeldItem is DrinkContainer container)
         {
-            if (Keyboard.current.f6Key.wasPressedThisFrame)
+            if (Inputs.Debug.DebugF6.WasPressedThisFrame())
             {
                 container.RequestDebugSetDirtyRpc(true);
             }
 
-            if (Keyboard.current.f7Key.wasPressedThisFrame)
+            if (Inputs.Debug.DebugF7.WasPressedThisFrame())
             {
                 container.RequestDebugSetDirtyRpc(false);
             }
@@ -295,6 +311,27 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (IsSpawned && IsOwner)
             SetCursorLocked(enabled);
+        
+        if(IsSpawned && IsOwner && GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.SetGameplayEnabled(enabled);
+        }
+    }
+
+    public void RegisterExternalPanel(System.Action closeAction)
+    {
+        if(!IsOwner || pauseMenu == null)
+            return;
+        
+        pauseMenu.RegisterExternalPanel(this, closeAction);
+    }
+
+    public void UnregisterExternalPanel()
+    {
+        if(!IsOwner || pauseMenu == null)
+            return;
+        
+        pauseMenu.UnregisterExternalPanel(this);
     }
 
     private void SetCursorLocked(bool locked)
@@ -420,10 +457,8 @@ public class FPSPlayerController : NetworkBehaviour
 
     private void HandleInteractionInput()
     {
-        if (Keyboard.current == null) return;
-
         // Customer order interactions.
-        if (Mouse.current != null && currentInteractable != null)
+        if (currentInteractable != null)
         {
             CustomerNPC customer =
                 currentInteractable.GetComponentInParent<CustomerNPC>();
@@ -431,14 +466,14 @@ public class FPSPlayerController : NetworkBehaviour
             if (customer != null)
             {
                 // Left click: advance the order.
-                if (Mouse.current.leftButton.wasPressedThisFrame)
+                if (Inputs.Shelf.AdvanceOrder.WasPressedThisFrame())
                 {
                     customer.RequestAdvanceOrder(this);
                     return;
                 }
 
                 // Right click: cancel the order.
-                if (Mouse.current.rightButton.wasPressedThisFrame)
+                if (Inputs.Shelf.CancelOrder.WasPressedThisFrame())
                 {
                     customer.RequestCancelOrder(this);
                     return;
@@ -447,8 +482,8 @@ public class FPSPlayerController : NetworkBehaviour
         }
 
         // Left click while holding a Package aimed at a ShelfSection: unpack 1 item onto the shelf.
-        if (Mouse.current != null &&
-            Mouse.current.leftButton.wasPressedThisFrame &&
+        if (GameInputManager.Instance != null &&
+            GameInputManager.Instance.Actions.Shelf.AdvanceOrder.WasPressedThisFrame() &&
             HasHeldItem &&
             currentlyHeldItem is Package heldPackage &&
             currentShelfSection != null)
@@ -460,7 +495,7 @@ public class FPSPlayerController : NetworkBehaviour
             return;
         }
 
-        if (Keyboard.current.eKey.wasPressedThisFrame)
+        if (GameInputManager.Instance.Actions.Gameplay.Interact.WasPressedThisFrame())
         {
             if (HasHeldItem)
             {
@@ -497,7 +532,13 @@ public class FPSPlayerController : NetworkBehaviour
 
                 if (hasHit)
                 {
-                    dropPosition = hit.point + Vector3.up * 0.05f;
+                    float bottomOffset = GetHeldItemBottomOffset(currentlyHeldItem);
+                    float clearance = hit.rigidbody != null ? 0.04f : 0.02f;
+                    dropPosition = hit.point + Vector3.up * (bottomOffset + clearance);
+
+                    // Push slightly away from vertical walls/sides to avoid clipping into the hit collider.
+                    if (hit.normal.y < 0.5f)
+                        dropPosition += hit.normal * 0.15f;
                 }
                 else
                 {
@@ -518,6 +559,38 @@ public class FPSPlayerController : NetworkBehaviour
                 currentShelfSection.RequestTakeItem(this);
             }
         }
+    }
+
+    private static float GetHeldItemBottomOffset(PickupItem item)
+    {
+        if (item == null)
+            return 0f;
+
+        Renderer[] renderers = item.GetComponentsInChildren<Renderer>(false);
+        Bounds combinedBounds = default;
+        bool hasBounds = false;
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r == null || !r.enabled)
+                continue;
+
+            if (!hasBounds)
+            {
+                combinedBounds = r.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                combinedBounds.Encapsulate(r.bounds);
+            }
+        }
+
+        if (!hasBounds)
+            return 0.005f;
+
+        return Mathf.Max(0f, item.transform.position.y - combinedBounds.min.y);
     }
 
     private void ClearCurrentInteractable()
