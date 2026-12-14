@@ -161,6 +161,11 @@ public class Station : Interactable
 
         activeLocalPlayer.SetGameplayInputEnabled(false);
 
+        if(GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.Actions.Station.Enable();
+        }
+
         OnMinigameStarted();
 
         minigameHUD = FindFirstObjectByType<MinigameHUD>();
