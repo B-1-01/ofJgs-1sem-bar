@@ -368,7 +368,24 @@ public class FPSPlayerController : NetworkBehaviour
 
             if (HasHeldItem && currentShelfSection != null)
             {
-                if (currentShelfSection.TryGetNextSlotPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
+                if (currentlyHeldItem is Package heldPackage)
+                {
+                    if (currentShelfSection.TryGetUnpackPreviewPose(
+                        heldPackage,
+                        out GameObject itemPrefab,
+                        out Vector3 ghostPos,
+                        out Quaternion ghostRot))
+                    {
+                        SetRestrictedAction(false);
+                        shelfPreview.Show(itemPrefab, ghostPos, ghostRot);
+                    }
+                    else
+                    {
+                        shelfPreview.Hide();
+                        SetRestrictedAction(true);
+                    }
+                }
+                else if (currentShelfSection.TryGetNextSlotPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
                 {
                     SetRestrictedAction(false);
                     shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
@@ -378,6 +395,11 @@ public class FPSPlayerController : NetworkBehaviour
                     shelfPreview.Hide();
                     SetRestrictedAction(true);
                 }
+            }
+            else if (HasHeldItem && hit.collider.GetComponentInParent<TrashCan>() is TrashCan aimedTrash)
+            {
+                shelfPreview.Hide();
+                SetRestrictedAction(!aimedTrash.CanDispose(currentlyHeldItem));
             }
             else
             {
@@ -459,21 +481,47 @@ public class FPSPlayerController : NetworkBehaviour
             }
         }
 
-        if (Inputs.Gameplay.Interact.WasPressedThisFrame())
+        // Left click while holding a Package aimed at a ShelfSection: unpack 1 item onto the shelf.
+        if (GameInputManager.Instance != null &&
+            GameInputManager.Instance.Actions.Shelf.AdvanceOrder.WasPressedThisFrame() &&
+            HasHeldItem &&
+            currentlyHeldItem is Package heldPackage &&
+            currentShelfSection != null)
+        {
+            if (currentShelfSection.CanUnpackPackage(heldPackage))
+            {
+                currentShelfSection.RequestUnpackOne(this);
+            }
+            return;
+        }
+
+        if (GameInputManager.Instance.Actions.Gameplay.Interact.WasPressedThisFrame())
         {
             if (HasHeldItem)
             {
                 Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
                 bool hasHit = Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore);
 
-                // If aiming at a shelf section (or an item already on it), store if allowed or cancel.
+                // If aiming at a shelf section (or an item already on it), store singular item if allowed or cancel.
                 ShelfSection targetShelf = hasHit ? ResolveShelfSection(hit.collider) : null;
                 if (targetShelf != null)
                 {
-                    if (targetShelf.CanAcceptItem(currentlyHeldItem))
+                    if (currentlyHeldItem is not Package && targetShelf.CanAcceptItem(currentlyHeldItem))
                     {
                         targetShelf.RequestStoreHeldItem(this);
                         shelfPreview.Hide();
+                    }
+                    return;
+                }
+
+                // If aiming at a TrashCan while holding an item, recycle if eligible or cancel.
+                TrashCan targetTrash = hasHit ? hit.collider.GetComponentInParent<TrashCan>() : null;
+                if (targetTrash != null)
+                {
+                    if (targetTrash.CanDispose(currentlyHeldItem))
+                    {
+                        targetTrash.RequestDisposeHeldItem(this);
+                        SetRestrictedAction(false);
                     }
                     return;
                 }

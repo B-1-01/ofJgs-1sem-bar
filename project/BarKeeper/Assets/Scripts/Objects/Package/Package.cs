@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// Synchronizes contents across Host and Clients, drives the front icon and progress bar UI,
 /// and remains in the world when empty so it can be recycled/trashed later.
 /// </summary>
-public class Package : PickupItem, IProductItem
+public class Package : PickupItem
 {
     [Header("Product Configuration")]
     [SerializeField] private ProductCatalog productCatalog;
@@ -57,8 +57,6 @@ public class Package : PickupItem, IProductItem
     private int pendingQuantity;
 
     public ProductDefinition ProductDefinition => resolvedProduct != null ? resolvedProduct : initialProduct;
-    public bool IsBox => true;
-    public bool IsPartiallyUsed => false;
 
     public string ProductId => syncedProductId.Value.ToString();
     public int MaxQuantity => maxQuantity.Value;
