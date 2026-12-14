@@ -14,6 +14,8 @@ public class PlayerBallInteractor : NetworkBehaviour
     [SerializeField] private float holdHeightOffset = 0.2f;
     [SerializeField] private float throwSpeed = 9f;
 
+    private BarKeepInputActions Inputs => GameInputManager.Instance.Actions; // Adicionado para usar o sistema atual
+
     public Vector3 HoldPosition =>
         transform.position +
         Vector3.up * holdHeightOffset +
@@ -31,8 +33,7 @@ public class PlayerBallInteractor : NetworkBehaviour
             Cursor.lockState != CursorLockMode.Locked)
             return;
 
-        if (Keyboard.current != null &&
-            Keyboard.current.eKey.wasPressedThisFrame)
+        if (Inputs.Gameplay.Interact.WasPressedThisFrame())
         {
             TogglePickupRpc();
         }

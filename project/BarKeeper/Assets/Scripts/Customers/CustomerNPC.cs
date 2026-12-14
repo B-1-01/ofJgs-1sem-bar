@@ -3,6 +3,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
 using System.Collections;
+using System.Collections.Generic;
 
 /// <summary>
 /// Represents a networked customer NPC, managing its unique identification, spawn point assignment, and server-authoritative despawn.
@@ -117,6 +118,10 @@ public class CustomerNPC : NetworkBehaviour
     public int OrderId => orderId;
     public string RecipeId => recipeId;
     public OrderStatus CurrentOrderStatus => orderStatus.Value;
+
+    private static readonly HashSet<CustomerNPC> spawnedCustomers = new();
+
+    public static IReadOnlyCollection<CustomerNPC> SpawnedCustomers => spawnedCustomers;
 
     /// <summary>
     /// Number of incorrect delivery attempts registered by the server.
@@ -243,6 +248,8 @@ public class CustomerNPC : NetworkBehaviour
             Debug.LogError("[CustomerNPC] Customer has no valid order.", this);
             return;
         }
+
+        spawnedCustomers.Add(this);
 
         if (IsServer)
         {
@@ -480,6 +487,8 @@ public class CustomerNPC : NetworkBehaviour
     /// </summary>
     public override void OnNetworkDespawn()
     {
+        spawnedCustomers.Remove(this);
+
         if (IsServer)
             FinishDeliveredDrink();
 

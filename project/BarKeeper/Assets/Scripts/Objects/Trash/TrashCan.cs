@@ -118,7 +118,15 @@ public class TrashCan : NetworkBehaviour
         string itemName = item.ObjectName;
 
         // Despawn first so duplicate RPCs cannot double-reward.
-        item.NetworkObject.Despawn();
+        if (itemNetObj.InScenePlaced)
+        {
+            HideDisposedSceneItemRpc(itemNetObj.NetworkObjectId);
+            itemNetObj.Despawn(false);
+        }
+        else
+        {
+            itemNetObj.Despawn(true);
+        }
 
         if (reward > 0f)
         {
@@ -132,6 +140,15 @@ public class TrashCan : NetworkBehaviour
         }
 
         Debug.Log($"[TrashCan] Recycled '{itemName}' | Reward: +{reward:0.00}€", this);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    private void HideDisposedSceneItemRpc(ulong itemObjectId)
+    {
+        if (NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(itemObjectId, out NetworkObject netObj))
+        {
+            netObj.gameObject.SetActive(false);
+        }
     }
 
     private float GetRewardForItem(PickupItem item)

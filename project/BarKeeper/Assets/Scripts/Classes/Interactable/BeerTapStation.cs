@@ -23,6 +23,7 @@ public class BeerTapStation : Station
     private float currentHeightRatio = 0f;
 
     public bool HasGlass => currentGlass != null;
+    public DrinkContainer CurrentGlass => currentGlass;
 
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
@@ -57,6 +58,8 @@ public class BeerTapStation : Station
     protected override void OnMinigameStarted()
     {
         base.OnMinigameStarted();
+
+        GameInputManager.Instance.EnableBeerInputs();
 
         // Garante que temos a referência local do copo
         if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj)) currentGlass = netObj.GetComponent<GlassBase>();
@@ -116,10 +119,11 @@ public class BeerTapStation : Station
 
     private void HandleGlassMovement()
     {
-        if (Mouse.current == null || tapNozzlePoint == null || glassRestPoint == null) return;
+        if (GameInputManager.Instance == null || tapNozzlePoint == null || glassRestPoint == null) return;
 
         // Lê movimento vertical do rato
-        float deltaY = Mouse.current.delta.y.ReadValue() * mouseSensitivity * 0.01f;
+        Vector2 mouseDelta = GameInputManager.Instance.Actions.Beer.MoveGlass.ReadValue<Vector2>();
+        float deltaY = mouseDelta.y * mouseSensitivity * 0.01f;
         currentHeightRatio = Mathf.Clamp01(currentHeightRatio + deltaY);
 
         // Interpola a posição do copo entre o tabuleiro (0) e a torneira (1)
@@ -134,11 +138,12 @@ public class BeerTapStation : Station
 
     private void HandlePouring()
     {
-        if (Keyboard.current == null) return;
+        if (GameInputManager.Instance == null) return;
 
+        BarKeepInputActions inputs = GameInputManager.Instance.Actions;
 
         // Press [R] to discard the drink and leave the glass dirty.
-        if (Keyboard.current.rKey.wasPressedThisFrame)
+        if (inputs.Station.EmptyGlass.WasPressedThisFrame())
         {
             currentGlass.SetLocalMixPreview(0f);
             RequestEmptyGlassRpc();
@@ -146,7 +151,7 @@ public class BeerTapStation : Station
         }
 
         // Segurar [ESPAÇO] ativa a torneira
-        if (Keyboard.current.spaceKey.isPressed)
+        if (inputs.Beer.Pour.IsPressed())
         {
             // Espuma por distancia
             float turbulence = Mathf.Lerp(maxTurbulenceFactor, 0.08f, currentHeightRatio);
