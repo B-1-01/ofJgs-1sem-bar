@@ -445,7 +445,7 @@ public class FPSPlayerController : NetworkBehaviour
 
                 // Normal drop/place on raycast location.
                 Vector3 dropPosition;
-                Quaternion dropRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+                Quaternion dropRotation = Quaternion.Euler(0f, transform.eulerAngles.y + 180f, 0f);
 
                 if (hasHit)
                 {
