@@ -17,7 +17,8 @@ public enum IngredientType
     Sugar,
     Gin,
     Tequilla,
-    BeerFoam
+    BeerFoam,
+    Peanuts
 
     // Add new ingredients at the end to preserve existing enum values.
 }

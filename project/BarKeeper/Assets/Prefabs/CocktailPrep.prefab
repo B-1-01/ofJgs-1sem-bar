@@ -41,6 +41,10 @@ Transform:
   - {fileID: 4238607661111897274}
   - {fileID: 1195354393736422521}
   - {fileID: 3897031656370691431}
+  - {fileID: 7468316367080141016}
+  - {fileID: 1852578306668562452}
+  - {fileID: 6405234192962073916}
+  - {fileID: 4724868642949535137}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &7768245116943499924
@@ -133,7 +137,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 880981016
+  GlobalObjectIdHash: 2623425155
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -180,15 +184,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CocktailPrepStation
   ShowTopMostFoldoutHeaderGroup: 1
   objectName: Objeto
-  outline: {fileID: 5445513837430350535}
   stationCamera: {fileID: 8563805293415374902}
   inUseIndicator: {fileID: 0}
+  dirtyGlassMessage: {fileID: 0}
   glassRestPoint: {fileID: 7586309528129948519}
   detectionRadius: 0.35
   requireEmptyHands: 0
   ingredientLayer:
     serializedVersion: 2
     m_Bits: 4294967295
+  ingredientSlots: []
   mixDurationSeconds: 1.5
 --- !u!1 &208275088963987257
 GameObject:
@@ -210,7 +215,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1195354393736422521
 Transform:
   m_ObjectHideFlags: 0
@@ -320,6 +325,7 @@ MonoBehaviour:
   continuousPour: 0
   pourRatePerSecond: 5
   amountPerClick: 1
+  ingredientSlot: {fileID: 0}
   outline: {fileID: 0}
 --- !u!114 &4149661707071412818
 MonoBehaviour:
@@ -370,6 +376,82 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1834064104159885518}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1771948741312893574
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7468316367080141016}
+  - component: {fileID: 704275435419793150}
+  - component: {fileID: 5657969126663081048}
+  m_Layer: 0
+  m_Name: CokeSlot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7468316367080141016
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771948741312893574}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.17099959, y: 0.5, z: -0.23579001}
+  m_LocalScale: {x: 0.33333334, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6047557785611146337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &704275435419793150
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771948741312893574}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.2, y: 0.3, z: 0.2}
+  m_Center: {x: 0, y: 0.15, z: 0}
+--- !u!114 &5657969126663081048
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1771948741312893574}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cc5eb7e164bf1b4d91e2b4bfd75f23e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StationIngredientSlot
+  ShowTopMostFoldoutHeaderGroup: 1
+  requiredIngredient: 4
+  requiredProduct: {fileID: 0}
+  alignRotationToSlot: 1
+  debugInstalledItemName: 
+  debugRemainingAmount: 0
+  debugMaxAmount: 0
+  debugNeedsReplacement: 0
+  alwaysShowGizmos: 1
+  showSceneLabel: 1
 --- !u!1 &2741878689120564473
 GameObject:
   m_ObjectHideFlags: 0
@@ -390,7 +472,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &4238607661111897274
 Transform:
   m_ObjectHideFlags: 0
@@ -500,6 +582,7 @@ MonoBehaviour:
   continuousPour: 1
   pourRatePerSecond: 5
   amountPerClick: 1
+  ingredientSlot: {fileID: 0}
   outline: {fileID: 0}
 --- !u!114 &729425635816982781
 MonoBehaviour:
@@ -539,7 +622,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &5353260484324111195
 Transform:
   m_ObjectHideFlags: 0
@@ -649,6 +732,7 @@ MonoBehaviour:
   continuousPour: 1
   pourRatePerSecond: 5
   amountPerClick: 1
+  ingredientSlot: {fileID: 0}
   outline: {fileID: 0}
 --- !u!114 &68494526511842020
 MonoBehaviour:
@@ -781,6 +865,82 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &4545191045022592496
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1852578306668562452}
+  - component: {fileID: 3366634690661006435}
+  - component: {fileID: 5560663480705418208}
+  m_Layer: 0
+  m_Name: RumSlot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1852578306668562452
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4545191045022592496}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0.094, y: 0.5, z: -0.23579001}
+  m_LocalScale: {x: 0.33333334, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6047557785611146337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &3366634690661006435
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4545191045022592496}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.2, y: 0.3, z: 0.2}
+  m_Center: {x: 0, y: 0.15, z: 0}
+--- !u!114 &5560663480705418208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4545191045022592496}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cc5eb7e164bf1b4d91e2b4bfd75f23e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StationIngredientSlot
+  ShowTopMostFoldoutHeaderGroup: 1
+  requiredIngredient: 3
+  requiredProduct: {fileID: 0}
+  alignRotationToSlot: 1
+  debugInstalledItemName: 
+  debugRemainingAmount: 0
+  debugMaxAmount: 0
+  debugNeedsReplacement: 0
+  alwaysShowGizmos: 1
+  showSceneLabel: 1
 --- !u!1 &5420540803085243094
 GameObject:
   m_ObjectHideFlags: 0
@@ -833,7 +993,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &3897031656370691431
 Transform:
   m_ObjectHideFlags: 0
@@ -943,6 +1103,7 @@ MonoBehaviour:
   continuousPour: 0
   pourRatePerSecond: 5
   amountPerClick: 1
+  ingredientSlot: {fileID: 0}
   outline: {fileID: 0}
 --- !u!114 &306641296845888406
 MonoBehaviour:
@@ -962,6 +1123,158 @@ MonoBehaviour:
   precomputeOutline: 0
   bakeKeys: []
   bakeValues: []
+--- !u!1 &6457244129835728455
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4724868642949535137}
+  - component: {fileID: 7866034768819349654}
+  - component: {fileID: 7732056862875358869}
+  m_Layer: 0
+  m_Name: IceSlot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4724868642949535137
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6457244129835728455}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -0.15800041, y: 0.5, z: -0.23579001}
+  m_LocalScale: {x: 0.33333334, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6047557785611146337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &7866034768819349654
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6457244129835728455}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.2, y: 0.3, z: 0.2}
+  m_Center: {x: 0, y: 0.15, z: 0}
+--- !u!114 &7732056862875358869
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6457244129835728455}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cc5eb7e164bf1b4d91e2b4bfd75f23e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StationIngredientSlot
+  ShowTopMostFoldoutHeaderGroup: 1
+  requiredIngredient: 6
+  requiredProduct: {fileID: 0}
+  alignRotationToSlot: 1
+  debugInstalledItemName: 
+  debugRemainingAmount: 0
+  debugMaxAmount: 0
+  debugNeedsReplacement: 0
+  alwaysShowGizmos: 1
+  showSceneLabel: 1
+--- !u!1 &7148731332861939710
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6405234192962073916}
+  - component: {fileID: 3343918196995870447}
+  - component: {fileID: 7383532646481904501}
+  m_Layer: 0
+  m_Name: LimeSlot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6405234192962073916
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7148731332861939710}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -0.08100041, y: 0.5, z: -0.23579001}
+  m_LocalScale: {x: 0.33333334, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6047557785611146337}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &3343918196995870447
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7148731332861939710}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.2, y: 0.3, z: 0.2}
+  m_Center: {x: 0, y: 0.15, z: 0}
+--- !u!114 &7383532646481904501
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7148731332861939710}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cc5eb7e164bf1b4d91e2b4bfd75f23e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StationIngredientSlot
+  ShowTopMostFoldoutHeaderGroup: 1
+  requiredIngredient: 5
+  requiredProduct: {fileID: 0}
+  alignRotationToSlot: 1
+  debugInstalledItemName: 
+  debugRemainingAmount: 0
+  debugMaxAmount: 0
+  debugNeedsReplacement: 0
+  alwaysShowGizmos: 1
+  showSceneLabel: 1
 --- !u!1 &8391460214809588477
 GameObject:
   m_ObjectHideFlags: 0
