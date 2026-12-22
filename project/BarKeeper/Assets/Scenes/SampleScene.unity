@@ -489,6 +489,7 @@ MonoBehaviour:
   allRecipes:
   - {fileID: 11400000, guid: 211bb6f1d955701479f55c4f249955e1, type: 2}
   - {fileID: 11400000, guid: b608c62415cf63840a96fbcd01358455, type: 2}
+  - {fileID: 11400000, guid: e879233aa3ccce04fb36aa29f044ae9c, type: 2}
   availableRecipes:
   - {fileID: 11400000, guid: 211bb6f1d955701479f55c4f249955e1, type: 2}
   unlockedIngredients: 02000000030000000400000005000000060000000a000000
