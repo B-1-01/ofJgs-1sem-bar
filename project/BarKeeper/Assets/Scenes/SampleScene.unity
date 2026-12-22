@@ -514,6 +514,8 @@ MonoBehaviour:
     unit: 0
   - ingredient: 10
     unit: 0
+  - ingredient: 11
+    unit: 0
 --- !u!4 &93273736
 Transform:
   m_ObjectHideFlags: 0
@@ -1480,7 +1482,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -1488,7 +1490,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -7812,7 +7814,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -7820,7 +7822,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -9568,7 +9570,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -9576,7 +9578,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -11202,7 +11204,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -11210,7 +11212,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -13771,7 +13773,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -13779,7 +13781,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl

@@ -332,6 +332,7 @@ public class GlassBase : DrinkContainer
             IngredientType.Sugar    => new Color(0.95f, 0.92f, 0.80f, 0.65f), // Syrup white-gold
             IngredientType.Ice      => new Color(0.78f, 0.93f, 1.00f, 0.55f), // Frosty ice blue
             IngredientType.BeerFoam => new Color(0.98f, 0.98f, 0.92f, 1.00f), // Foam white
+            IngredientType.Peanuts  => new Color(0.82f, 0.64f, 0.36f, 1.00f), // Roasted peanut
             _                       => new Color(0.90f, 0.90f, 0.90f, 0.70f)
         };
     }
