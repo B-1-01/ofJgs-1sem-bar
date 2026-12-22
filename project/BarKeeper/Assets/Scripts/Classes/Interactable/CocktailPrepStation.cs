@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,6 +8,9 @@ public class CocktailPrepStation : Station
     [Header("Cocktail Station Setup")]
     [SerializeField] private bool requireEmptyHands = false;
     [SerializeField] private LayerMask ingredientLayer = ~0;
+
+    [Header("Restock Slots")]
+    [SerializeField] private List<StationIngredientSlot> ingredientSlots = new();
 
     [Header("Mixing Settings")]
     [SerializeField] private float mixDurationSeconds = 1.5f;
@@ -28,6 +32,84 @@ public class CocktailPrepStation : Station
     public float MixProgress => mixProgress;
     public bool IsMixed => currentGlass != null && currentGlass.IsMixed;
     public DrinkContainer CurrentGlass => currentGlass;
+    public IReadOnlyList<StationIngredientSlot> IngredientSlots => ingredientSlots;
+
+    protected override void Awake()
+    {
+        base.Awake();
+
+        if (ingredientSlots.Count == 0)
+        {
+            GetComponentsInChildren(true, ingredientSlots);
+        }
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        for (int i = 0; i < ingredientSlots.Count; i++)
+        {
+            if (ingredientSlots[i] != null)
+                ingredientSlots[i].InstalledContainerChanged += HandleIngredientSlotChanged;
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        for (int i = 0; i < ingredientSlots.Count; i++)
+        {
+            if (ingredientSlots[i] != null)
+                ingredientSlots[i].InstalledContainerChanged -= HandleIngredientSlotChanged;
+        }
+
+        base.OnNetworkDespawn();
+    }
+
+    public StationIngredientSlot GetSlotForIngredient(IngredientType ingredient)
+    {
+        for (int i = 0; i < ingredientSlots.Count; i++)
+        {
+            StationIngredientSlot slot = ingredientSlots[i];
+            if (slot != null && slot.RequiredIngredient == ingredient)
+                return slot;
+        }
+
+        return null;
+    }
+
+    public bool HasInstalledIngredient(IngredientType ingredient)
+    {
+        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
+        return slot != null && slot.HasInstalledContainer;
+    }
+
+    public bool HasAvailableIngredient(IngredientType ingredient)
+    {
+        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
+        return slot != null && slot.HasAvailableIngredient;
+    }
+
+    public bool NeedsReplacement(IngredientType ingredient)
+    {
+        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
+        return slot != null && slot.NeedsReplacement;
+    }
+
+    private void HandleIngredientSlotChanged(StationIngredientSlot slot, IngredientContainer container)
+    {
+        if (container != null)
+        {
+            Debug.Log(
+                $"[CocktailPrepStation] Recognized installed '{container.ObjectName}' in '{slot.RequiredIngredient}' slot " +
+                $"({container.RemainingAmount:0.##}/{container.MaxAmount:0.##})",
+                this);
+        }
+        else
+        {
+            Debug.Log($"[CocktailPrepStation] '{slot.RequiredIngredient}' container removed. Slot ready for replacement.", this);
+        }
+    }
 
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
