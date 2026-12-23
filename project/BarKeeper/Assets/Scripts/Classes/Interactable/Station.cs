@@ -10,7 +10,6 @@ public class Station : Interactable
 
     [Header("Station Perspective")]
     [SerializeField] protected Camera stationCamera;
-    [SerializeField] private GameObject crosshair;
 
     [Header("In-Use Feedback")]
     [SerializeField] private GameObject inUseIndicator;
@@ -32,12 +31,14 @@ public class Station : Interactable
 
     protected bool isUsingStationLocally = false;
     private FPSPlayerController activeLocalPlayer;
+    private MinigameHUD minigameHUD;
 
     private float lastExitTime = -1f;
     private const float ExitInteractCooldown = 0.35f;
 
     public bool IsInUse => currentUserId.Value != NoUser;
     public bool IsUsedBy(ulong clientId) => currentUserId.Value == clientId;
+    public bool IsUsingStationLocally => isUsingStationLocally;
 
     protected override void Awake()
     {
@@ -111,9 +112,9 @@ public class Station : Interactable
     protected virtual void Update()
     {
         if (!isUsingStationLocally) return;
-        if (Keyboard.current == null) return;
+        if (GameInputManager.Instance == null) return;
 
-        if (Keyboard.current.qKey.wasPressedThisFrame || Keyboard.current.eKey.wasPressedThisFrame)
+        if (GameInputManager.Instance.Actions.Station.Exit.WasPressedThisFrame())
         {
             ExitStation();
         }
@@ -159,9 +160,19 @@ public class Station : Interactable
         if (stationCamera != null) stationCamera.enabled = true;
 
         activeLocalPlayer.SetGameplayInputEnabled(false);
-        SetCrosshairActive(false);
+
+        if(GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.Actions.Station.Enable();
+        }
 
         OnMinigameStarted();
+
+        minigameHUD = FindFirstObjectByType<MinigameHUD>();
+        if(minigameHUD != null)
+        {
+            minigameHUD.SetActiveStation(this);
+        }
     }
 
     private void RestoreLocalPlayerControls()
@@ -172,9 +183,18 @@ public class Station : Interactable
 
         isUsingStationLocally = false;
 
+        if(minigameHUD != null)
+        {
+            minigameHUD.ClearActiveStation(this);
+            minigameHUD = null;
+        }
+
         if (stationCamera != null) stationCamera.enabled = false;
 
-        SetCrosshairActive(true);
+        if(GameInputManager.Instance != null)
+        {
+            GameInputManager.Instance.DisableStationInputs();
+        }
 
         if (activeLocalPlayer != null)
         {
@@ -194,12 +214,6 @@ public class Station : Interactable
     private void UpdateVisualFeedback()
     {
         if (inUseIndicator != null) inUseIndicator.SetActive(IsInUse);
-    }
-
-    private void SetCrosshairActive(bool active)
-    {
-        if (crosshair != null)
-            crosshair.SetActive(active);
     }
 
     private void OnClientDisconnected(ulong clientId)
