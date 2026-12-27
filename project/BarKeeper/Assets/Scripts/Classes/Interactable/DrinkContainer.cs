@@ -194,7 +194,7 @@ public abstract class DrinkContainer : PickupItem
         return total;
     }
 
-    public void ServerAddIngredient(IngredientType ingredient, float amountMl, float extraFoamMl = 0f)
+    public virtual void ServerAddIngredient(IngredientType ingredient, float amountMl, float extraFoamMl = 0f)
     {
         if (!IsServer || !CanPrepare || (amountMl <= 0f && extraFoamMl <= 0f))
             return;
@@ -234,7 +234,7 @@ public abstract class DrinkContainer : PickupItem
         );
     }
 
-    public void ServerSetFoam(float foamMl)
+    public virtual void ServerSetFoam(float foamMl)
     {
         if (!IsServer || !CanPrepare)
             return;
