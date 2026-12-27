@@ -54,10 +54,18 @@ public class BarEconomyManager : NetworkBehaviour
 
     [Header("Economy Settings")]
     [SerializeField] private float startingBalance = 0f;
+    // Balance below this triggers the bankrupt (game over) state
+    [SerializeField] private float minMoneyAmount = -1000f;
 
     // Server-authoritative shared team bank balance synchronized to all players.
     private readonly NetworkVariable<float> sharedBalance = new(
         0f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    private readonly NetworkVariable<bool> isBankrupt = new(
+        false,
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Server
     );
@@ -71,6 +79,8 @@ public class BarEconomyManager : NetworkBehaviour
     private bool isSubscribedToOrderManager;
 
     public float CurrentBalance => sharedBalance.Value;
+    public float MinMoneyAmount => minMoneyAmount;
+    public bool IsBankrupt => isBankrupt.Value;
 
     /// <summary>
     /// Fired on Host and Clients whenever the synchronized bar balance changes (previousBalance, newBalance).
@@ -87,12 +97,25 @@ public class BarEconomyManager : NetworkBehaviour
     /// </summary>
     public event Action RecipePricesChanged;
 
+    // Server-side transaction events (amount, balance, reason)
+    public event Action<float, float, string> MoneyAdded;
+    public event Action<float, float, string> PurchaseSucceeded;
+    public event Action<float, float, string> PurchaseRejected;
+    public event Action<float, float, string> ExpenseApplied;
+
+    // Fired on Host and Clients when balance drops below minMoneyAmount
+    public event Action<float> BankruptTriggered;
+
     private void OnValidate()
     {
         if (float.IsNaN(startingBalance) || float.IsInfinity(startingBalance))
             startingBalance = 0f;
 
+        if (float.IsNaN(minMoneyAmount) || float.IsInfinity(minMoneyAmount))
+            minMoneyAmount = -1000f;
+
         startingBalance = RoundCurrency(startingBalance);
+        minMoneyAmount = RoundCurrency(minMoneyAmount);
     }
 
     public override void OnNetworkSpawn()
@@ -102,6 +125,7 @@ public class BarEconomyManager : NetworkBehaviour
             settledOrderIds.Clear();
             recipePriceOverrides.Clear();
             sharedBalance.Value = RoundCurrency(startingBalance);
+            isBankrupt.Value = sharedBalance.Value < minMoneyAmount;
 
             if (orderManager == null)
                 orderManager = FindFirstObjectByType<DrinkOrderManager>();
@@ -118,14 +142,16 @@ public class BarEconomyManager : NetworkBehaviour
         }
 
         sharedBalance.OnValueChanged += HandleBalanceChanged;
+        isBankrupt.OnValueChanged += HandleBankruptChanged;
         recipePriceOverrides.OnListChanged += HandleRecipePricesChanged;
 
-        Debug.Log($"[Economy] Initialized | Balance: {sharedBalance.Value:0.00}€", this);
+        Debug.Log($"[Economy] Initialized | Balance: {sharedBalance.Value:0.00}€ | Min: {minMoneyAmount:0.00}€", this);
     }
 
     public override void OnNetworkDespawn()
     {
         sharedBalance.OnValueChanged -= HandleBalanceChanged;
+        isBankrupt.OnValueChanged -= HandleBankruptChanged;
         recipePriceOverrides.OnListChanged -= HandleRecipePricesChanged;
 
         if (isSubscribedToOrderManager && orderManager != null)
@@ -272,6 +298,129 @@ public class BarEconomyManager : NetworkBehaviour
         return false;
     }
 
+    // Balance Operations
+
+    public bool CanAfford(float amount)
+    {
+        if (IsBankrupt || float.IsNaN(amount) || float.IsInfinity(amount) || amount < 0f)
+            return false;
+
+        float roundedCost = RoundCurrency(amount);
+        // Small epsilon avoids float rounding rejecting exact-balance purchases
+        return RoundCurrency(sharedBalance.Value) + 0.0001f >= roundedCost;
+    }
+
+    public bool CanAffordProduct(ProductDefinition product, int quantity = 1)
+    {
+        if (product == null || quantity <= 0)
+            return false;
+
+        return CanAfford(product.PurchasePrice * quantity);
+    }
+
+    public bool ServerAddMoney(float amount, string reason = null)
+    {
+        if (!IsServer || !IsSpawned)
+            return false;
+
+        if (float.IsNaN(amount) || float.IsInfinity(amount) || amount <= 0f)
+            return false;
+
+        float roundedAmount = RoundCurrency(amount);
+        if (roundedAmount <= 0f)
+            return false;
+
+        sharedBalance.Value = RoundCurrency(sharedBalance.Value + roundedAmount);
+
+        string label = string.IsNullOrWhiteSpace(reason) ? "Income" : reason;
+        Debug.Log(
+            $"[Economy] Received +{roundedAmount:0.00}€ ({label}) | " +
+            $"Shared Balance: {sharedBalance.Value:0.00}€",
+            this);
+
+        MoneyAdded?.Invoke(roundedAmount, sharedBalance.Value, label);
+        return true;
+    }
+
+    public bool ServerTrySpend(float amount, string reason = null)
+    {
+        if (!IsServer || !IsSpawned)
+            return false;
+
+        if (float.IsNaN(amount) || float.IsInfinity(amount) || amount <= 0f)
+            return false;
+
+        float cost = RoundCurrency(amount);
+        if (cost <= 0f)
+            return false;
+
+        string label = string.IsNullOrWhiteSpace(reason) ? "Purchase" : reason;
+
+        if (!CanAfford(cost))
+        {
+            Debug.LogWarning(
+                $"[Economy] Purchase rejected ({label}) | " +
+                $"Cost: {cost:0.00}€ | " +
+                $"Shared Balance: {sharedBalance.Value:0.00}€",
+                this);
+
+            PurchaseRejected?.Invoke(cost, sharedBalance.Value, label);
+            return false;
+        }
+
+        sharedBalance.Value = RoundCurrency(sharedBalance.Value - cost);
+        CheckBankruptcy();
+
+        Debug.Log(
+            $"[Economy] Payment approved ({label}) | " +
+            $"Cost: -{cost:0.00}€ | " +
+            $"Shared Balance: {sharedBalance.Value:0.00}€",
+            this);
+
+        PurchaseSucceeded?.Invoke(cost, sharedBalance.Value, label);
+        return true;
+    }
+
+    // Mandatory charge (bills, fines, rent) that can push balance below 0 and trigger bankruptcy
+    public bool ServerApplyExpense(float amount, string reason = null)
+    {
+        if (!IsServer || !IsSpawned)
+            return false;
+
+        if (float.IsNaN(amount) || float.IsInfinity(amount) || amount <= 0f)
+            return false;
+
+        float cost = RoundCurrency(amount);
+        if (cost <= 0f)
+            return false;
+
+        sharedBalance.Value = RoundCurrency(sharedBalance.Value - cost);
+
+        string label = string.IsNullOrWhiteSpace(reason) ? "Expense" : reason;
+        Debug.Log(
+            $"[Economy] Expense applied ({label}) | " +
+            $"Cost: -{cost:0.00}€ | " +
+            $"Shared Balance: {sharedBalance.Value:0.00}€",
+            this);
+
+        ExpenseApplied?.Invoke(cost, sharedBalance.Value, label);
+        CheckBankruptcy();
+        return true;
+    }
+
+    public bool ServerTryPurchaseProduct(ProductDefinition product, int quantity = 1)
+    {
+        if (!IsServer || !IsSpawned || product == null || quantity <= 0)
+            return false;
+
+        float totalCost = RoundCurrency(product.PurchasePrice * quantity);
+        string productName = !string.IsNullOrWhiteSpace(product.DisplayName)
+            ? product.DisplayName
+            : product.ProductId;
+
+        return ServerTrySpend(totalCost, $"{quantity}x {productName}");
+    }
+
     /// <summary>
     /// Modifies the shared bar balance on the server (supports positive income and negative expenses).
     /// </summary>
@@ -287,8 +436,18 @@ public class BarEconomyManager : NetworkBehaviour
         if (Mathf.Approximately(roundedDelta, 0f))
             return false;
 
-        sharedBalance.Value = RoundCurrency(sharedBalance.Value + roundedDelta);
-        return true;
+        return roundedDelta > 0f
+            ? ServerAddMoney(roundedDelta)
+            : ServerApplyExpense(-roundedDelta);
+    }
+
+    private void CheckBankruptcy()
+    {
+        if (!IsServer || isBankrupt.Value)
+            return;
+
+        if (sharedBalance.Value < minMoneyAmount - 0.0001f)
+            isBankrupt.Value = true;
     }
 
     /// <summary>
@@ -355,6 +514,20 @@ public class BarEconomyManager : NetworkBehaviour
         BalanceChanged?.Invoke(previousBalance, newBalance);
     }
 
+    private void HandleBankruptChanged(bool previous, bool current)
+    {
+        if (!previous && current)
+        {
+            Debug.LogWarning(
+                $"[Economy] BANKRUPT (Game Over) | " +
+                $"Balance: {sharedBalance.Value:0.00}€ | " +
+                $"Minimum: {minMoneyAmount:0.00}€",
+                this);
+
+            BankruptTriggered?.Invoke(sharedBalance.Value);
+        }
+    }
+
     private void HandleRecipePricesChanged(NetworkListEvent<RecipePriceOverride> changeEvent)
     {
         RecipePricesChanged?.Invoke();
@@ -388,4 +561,44 @@ public class BarEconomyManager : NetworkBehaviour
     {
         return Mathf.Round(value * 100f) / 100f;
     }
+
+    // Editor Testing
+
+#if UNITY_EDITOR
+    [ContextMenu("Test: Receive 10€")]
+    private void EditorTestReceive10()
+    {
+        if (!Application.isPlaying || !IsServer)
+            return;
+
+        ServerAddMoney(10f, "Editor Test");
+    }
+
+    [ContextMenu("Test: Spend 5€")]
+    private void EditorTestSpend5()
+    {
+        if (!Application.isPlaying || !IsServer)
+            return;
+
+        ServerTrySpend(5f, "Editor Test");
+    }
+
+    [ContextMenu("Test: Spend 50€")]
+    private void EditorTestSpend50()
+    {
+        if (!Application.isPlaying || !IsServer)
+            return;
+
+        ServerTrySpend(50f, "Editor Test");
+    }
+
+    [ContextMenu("Test: Apply Expense 600€")]
+    private void EditorTestExpense600()
+    {
+        if (!Application.isPlaying || !IsServer)
+            return;
+
+        ServerApplyExpense(600f, "Editor Test");
+    }
+#endif
 }
