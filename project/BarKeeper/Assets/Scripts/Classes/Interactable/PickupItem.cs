@@ -28,7 +28,7 @@ public class PickupItem : Interactable
     );
 
     private Rigidbody rb;
-    private Collider itemCollider;
+    private Collider[] itemColliders;
     private NetworkTransform netTransform;
     private FPSPlayerController currentHolder;
 
@@ -48,7 +48,7 @@ public class PickupItem : Interactable
     {
         base.Awake();
         rb = GetComponent<Rigidbody>();
-        itemCollider = GetComponent<Collider>();
+        itemColliders = GetComponentsInChildren<Collider>(true);
         netTransform = GetComponent<NetworkTransform>();
     }
 
@@ -325,7 +325,7 @@ public class PickupItem : Interactable
         currentHolder = player;
         player.SetHeldItem(this);
         
-        itemCollider.enabled = false;
+        SetCollidersEnabled(false);
 
         if (rb != null)
         {
@@ -353,7 +353,7 @@ public class PickupItem : Interactable
             currentHolder.ClearHeldItem();
             currentHolder = null;
         }
-        itemCollider.enabled = !IsHeld;
+        SetCollidersEnabled(!IsHeld);
 
         if (netTransform != null) netTransform.enabled = true;
 
@@ -381,8 +381,7 @@ public class PickupItem : Interactable
         bool isUnavailable = isHeld || !CanBePickedUp;
         bool shouldBeKinematic = isUnavailable || isLockedInPlace.Value;
 
-        if (itemCollider != null)
-            itemCollider.enabled = !isUnavailable;
+        SetCollidersEnabled(!isUnavailable);
 
         if (rb != null)
         {
@@ -398,6 +397,18 @@ public class PickupItem : Interactable
         if (netTransform != null)
         {
             netTransform.enabled = !isHeld;
+        }
+    }
+
+    private void SetCollidersEnabled(bool enabled)
+    {
+        if (itemColliders == null)
+            return;
+
+        for (int i = 0; i < itemColliders.Length; i++)
+        {
+            if (itemColliders[i] != null)
+                itemColliders[i].enabled = enabled;
         }
     }
 

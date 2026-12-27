@@ -6,7 +6,7 @@ public class PeanutBowl : DrinkContainer
 {
     [Header("Bowl Configuration")]
     [Min(1f)]
-    [SerializeField] private float maxPeanutsGrams = 150f;
+    [SerializeField] private float maxPeanutsGrams = 100f;
 
     [Header("Live Readouts (Inspector Debug)")]
     [SerializeField] private float debugPeanutAmountGrams;
@@ -148,7 +148,7 @@ public class PeanutBowl : DrinkContainer
         ServerSetPeanuts(100f);
     }
 
-    [ContextMenu("Test: Fill 150g Peanuts")]
+    [ContextMenu("Test: Fill Max Peanuts")]
     private void EditorTestFillMax()
     {
         if (!Application.isPlaying || !IsServer)

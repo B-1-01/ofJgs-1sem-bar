@@ -44,6 +44,7 @@ public class FPSPlayerController : NetworkBehaviour
     private Interactable currentInteractable;
     private ShelfSection currentShelfSection;
     private StationIngredientSlot currentStationSlot;
+    private PeanutsStation currentPeanutsStation;
     private PickupItem currentlyHeldItem;
     private readonly ShelfPlacementPreview shelfPreview = new();
     private bool isRestrictedAction;
@@ -349,6 +350,7 @@ public class FPSPlayerController : NetworkBehaviour
         shelfPreview.Hide();
         currentShelfSection = null;
         currentStationSlot = null;
+        currentPeanutsStation = null;
         SetRestrictedAction(false);
 
         if (IsOwner)
@@ -371,6 +373,7 @@ public class FPSPlayerController : NetworkBehaviour
         {
             currentShelfSection = ResolveShelfSection(hit.collider);
             currentStationSlot = ResolveStationSlot(hit.collider);
+            currentPeanutsStation = ResolvePeanutsStation(hit.collider);
 
             if (HasHeldItem && currentShelfSection != null)
             {
@@ -415,6 +418,19 @@ public class FPSPlayerController : NetworkBehaviour
                     SetRestrictedAction(true);
                 }
             }
+            else if (HasHeldItem && currentPeanutsStation != null)
+            {
+                if (currentPeanutsStation.TryGetBowlPlacementPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
+                {
+                    SetRestrictedAction(false);
+                    shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
+                }
+                else
+                {
+                    shelfPreview.Hide();
+                    SetRestrictedAction(true);
+                }
+            }
             else if (HasHeldItem && hit.collider.GetComponentInParent<TrashCan>() is TrashCan aimedTrash)
             {
                 shelfPreview.Hide();
@@ -445,6 +461,7 @@ public class FPSPlayerController : NetworkBehaviour
 
         currentShelfSection = null;
         currentStationSlot = null;
+        currentPeanutsStation = null;
         shelfPreview.Hide();
         SetRestrictedAction(false);
         ClearCurrentInteractable();
@@ -489,6 +506,22 @@ public class FPSPlayerController : NetworkBehaviour
             return StationIngredientSlot.FindSlotContaining(hitItem);
 
         return null;
+    }
+
+    private static PeanutsStation ResolvePeanutsStation(Collider hitCollider)
+    {
+        if (hitCollider == null)
+            return null;
+
+        PeanutsStation direct = hitCollider.GetComponentInParent<PeanutsStation>();
+        if (direct != null)
+            return direct;
+
+        NetworkObject netObj = hitCollider.GetComponentInParent<NetworkObject>();
+        if (netObj != null)
+            return netObj.GetComponentInChildren<PeanutsStation>();
+
+        return hitCollider.GetComponentInChildren<PeanutsStation>();
     }
 
     private void HandleInteractionInput()
@@ -557,6 +590,18 @@ public class FPSPlayerController : NetworkBehaviour
                     if (targetSlot.CanAcceptItem(currentlyHeldItem))
                     {
                         targetSlot.RequestInstallHeldItem(this);
+                        shelfPreview.Hide();
+                    }
+                    return;
+                }
+
+                // Peanuts station bowl placement
+                PeanutsStation targetPeanuts = hasHit ? ResolvePeanutsStation(hit.collider) : null;
+                if (targetPeanuts != null)
+                {
+                    if (targetPeanuts.CanAcceptBowl(currentlyHeldItem))
+                    {
+                        targetPeanuts.RequestPlaceBowl(this);
                         shelfPreview.Hide();
                     }
                     return;
