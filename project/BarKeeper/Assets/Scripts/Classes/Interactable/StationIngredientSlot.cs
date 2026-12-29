@@ -5,7 +5,7 @@ using UnityEngine;
 
 // Single restock slot on a station (Beer keg, Rum, Coke, Lime, Ice, etc.)
 [RequireComponent(typeof(BoxCollider))]
-public class StationIngredientSlot : NetworkBehaviour
+public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
 {
     private static readonly HashSet<StationIngredientSlot> ActiveSlots = new();
 
@@ -178,6 +178,16 @@ public class StationIngredientSlot : NetworkBehaviour
 
         base.OnNetworkDespawn();
     }
+
+    public bool CanAcceptHeldItem(PickupItem item) => CanAcceptItem(item);
+
+    public bool TryGetPreview(PickupItem item, out GameObject previewSource, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        previewSource = item != null ? item.gameObject : null;
+        return TryGetInstallPreviewPose(item, out worldPos, out worldRot);
+    }
+
+    public void RequestPlaceHeldItem(FPSPlayerController player) => RequestInstallHeldItem(player);
 
     public bool CanAcceptItem(PickupItem item)
     {

@@ -2,7 +2,7 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class BeerTapStation : Station
+public class BeerTapStation : Station, IPlacementTarget
 {
     [Header("Beer Tap Setup")]
     [SerializeField] private Transform tapNozzlePoint;
@@ -73,6 +73,100 @@ public class BeerTapStation : Station
         }
     }
 
+    // Glass Placement
+
+    public bool CanAcceptHeldItem(PickupItem item) => CanAcceptGlass(item);
+
+    public bool TryGetPreview(PickupItem item, out GameObject previewSource, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        previewSource = item != null ? item.gameObject : null;
+        return TryGetGlassPlacementPose(item, out worldPos, out worldRot);
+    }
+
+    public void RequestPlaceHeldItem(FPSPlayerController player) => RequestPlaceGlass(player);
+
+    public bool CanAcceptGlass(PickupItem item)
+    {
+        if (!IsSpawned || IsInUse || glassRestPoint == null)
+            return false;
+
+        if (item is not GlassBase glass || !glass.IsSpawned || !glass.CanPrepare)
+            return false;
+
+        return FindGlassOnRestPoint() == null;
+    }
+
+    public bool TryGetGlassPlacementPose(PickupItem item, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        worldPos = Vector3.zero;
+        worldRot = Quaternion.identity;
+
+        if (!CanAcceptGlass(item))
+            return false;
+
+        float bottomOffset = PlacementUtility.GetBottomOffset(item);
+        worldPos = glassRestPoint.position + glassRestPoint.up * bottomOffset;
+        worldRot = glassRestPoint.rotation;
+        return true;
+    }
+
+    public void RequestPlaceGlass(FPSPlayerController player)
+    {
+        if (!IsSpawned || player == null || !player.HasHeldItem)
+            return;
+
+        if (!CanAcceptGlass(player.CurrentlyHeldItem))
+            return;
+
+        RequestPlaceGlassRpc(player.NetworkObjectId, player.CurrentlyHeldItem.NetworkObjectId);
+    }
+
+    [Rpc(SendTo.Server)]
+    private void RequestPlaceGlassRpc(ulong playerNetworkObjectId, ulong glassNetworkObjectId, RpcParams rpcParams = default)
+    {
+        ulong senderId = rpcParams.Receive.SenderClientId;
+
+        if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(playerNetworkObjectId, out NetworkObject playerNetObj))
+            return;
+
+        FPSPlayerController player = playerNetObj.GetComponent<FPSPlayerController>();
+        if (player == null || player.OwnerClientId != senderId)
+            return;
+
+        float maxRange = player.InteractRange;
+        float sqrDist = (player.transform.position - transform.position).sqrMagnitude;
+        if (sqrDist > (maxRange * maxRange) + 2f)
+            return;
+
+        if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(glassNetworkObjectId, out NetworkObject glassNetObj))
+            return;
+
+        GlassBase glass = glassNetObj.GetComponent<GlassBase>();
+        if (glass == null || !glass.IsHeldBy(senderId))
+            return;
+
+        if (!TryGetGlassPlacementPose(glass, out Vector3 placePos, out Quaternion placeRot))
+            return;
+
+        glass.ServerPlaceAt(placePos, placeRot, makeKinematic: false);
+    }
+
+    private GlassBase FindGlassOnRestPoint()
+    {
+        if (glassRestPoint == null)
+            return null;
+
+        Collider[] hits = Physics.OverlapSphere(glassRestPoint.position, detectionRadius);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            GlassBase glass = hits[i].GetComponentInParent<GlassBase>();
+            if (glass != null && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
+                return glass;
+        }
+
+        return null;
+    }
+
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
         CheckForGlassOnRestPoint();
@@ -82,25 +176,15 @@ public class BeerTapStation : Station
 
     private void CheckForGlassOnRestPoint()
     {
-        if (glassRestPoint == null) return;
+        GlassBase glass = FindGlassOnRestPoint();
+        currentGlass = glass;
 
-        Collider[] hits = Physics.OverlapSphere(glassRestPoint.position, detectionRadius);
-        foreach (var hit in hits)
+        if (IsServer)
         {
-            GlassBase glass = hit.GetComponentInParent<GlassBase>();
-            if (glass != null && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
-            {
-                currentGlass = glass;
-                if (IsServer)
-                {
-                    currentGlassRef.Value = new NetworkObjectReference(glass.NetworkObject);
-                }
-                return;
-            }
+            currentGlassRef.Value = glass != null
+                ? new NetworkObjectReference(glass.NetworkObject)
+                : default;
         }
-
-        currentGlass = null;
-        if (IsServer) currentGlassRef.Value = default;
     }
 
     protected override void OnMinigameStarted()
@@ -201,6 +285,16 @@ public class BeerTapStation : Station
         // Segurar [ESPAÇO] ativa a torneira
         if (inputs.Beer.Pour.IsPressed())
         {
+            if (!HasBeerAvailable)
+            {
+                if (inputs.Beer.Pour.WasPressedThisFrame())
+                {
+                    string reason = HasInstalledKeg ? "Installed beer keg is empty." : "No beer keg installed.";
+                    Debug.Log($"[BeerTapStation] Cannot pour: {reason}", this);
+                }
+                return;
+            }
+
             // Espuma por distancia
             float turbulence = Mathf.Lerp(maxTurbulenceFactor, 0.08f, currentHeightRatio);
 
@@ -274,14 +368,33 @@ public class BeerTapStation : Station
             currentGlass = netObj.GetComponent<GlassBase>();
         }
 
-        if (currentGlass != null && !currentGlass.IsHeld)
-        {
-            currentGlass.ServerAddIngredient(
-                IngredientType.Beer,
-                liquidMl,
-                foamMl
-            );
-        }
+        if (currentGlass == null || currentGlass.IsHeld || !currentGlass.CanPrepare)
+            return;
+
+        IngredientContainer keg = InstalledKeg;
+        if (keg == null || keg.IsEmpty || keg.IngredientType != IngredientType.Beer)
+            return;
+
+        // Clamp against what the glass can still receive so a full glass never drains the keg
+        float maxAddableLiquid = Mathf.Max(0f, currentGlass.MaxCapacityMl - currentGlass.LiquidAmount);
+        float targetLiquid = Mathf.Clamp(liquidMl, 0f, maxAddableLiquid);
+        float maxAddableFoam = Mathf.Max(0f, currentGlass.MaxCapacityMl - (currentGlass.LiquidAmount + targetLiquid) - currentGlass.FoamAmount);
+        float targetFoam = Mathf.Clamp(foamMl, 0f, maxAddableFoam);
+        float totalToConsume = targetLiquid + targetFoam;
+
+        if (totalToConsume <= 0.0001f)
+            return;
+
+        float consumed = keg.ServerConsume(totalToConsume);
+        if (consumed <= 0f)
+            return;
+
+        float ratio = consumed / totalToConsume;
+        currentGlass.ServerAddIngredient(
+            IngredientType.Beer,
+            targetLiquid * ratio,
+            targetFoam * ratio
+        );
     }
 
     [Rpc(SendTo.Server)]
