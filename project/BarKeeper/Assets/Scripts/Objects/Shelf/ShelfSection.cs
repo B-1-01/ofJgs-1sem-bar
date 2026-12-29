@@ -110,6 +110,23 @@ public class ShelfSection : NetworkBehaviour, IPlacementTarget
     public int ActiveCapacity => activeCapacity.Value;
     public Vector2 StoredItemFootprint => storedItemFootprint.Value;
     public int StoredCount => storedItems.Count;
+
+    public void GetStoredItems(List<PickupItem> results)
+    {
+        if (results == null)
+            return;
+
+        for (int i = 0; i < storedItems.Count; i++)
+        {
+            if (storedItems[i].TryGet(out NetworkObject netObj) &&
+                netObj != null &&
+                netObj.TryGetComponent(out PickupItem item) &&
+                item.IsSpawned)
+            {
+                results.Add(item);
+            }
+        }
+    }
     public bool IsEmpty => storedItems.Count == 0;
     public bool IsFull => !IsEmpty && activeCapacity.Value > 0 && storedItems.Count >= activeCapacity.Value;
 
@@ -121,6 +138,8 @@ public class ShelfSection : NetworkBehaviour, IPlacementTarget
     /// <summary>
     /// Finds the active ShelfSection currently holding the given PickupItem (works on Host and Clients).
     /// </summary>
+    public static IReadOnlyCollection<ShelfSection> AllActiveSections => ActiveSections;
+
     public static ShelfSection FindSectionContaining(PickupItem item)
     {
         if (item == null || !item.IsSpawned)

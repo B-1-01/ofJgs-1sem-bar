@@ -99,6 +99,8 @@ public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
 
     public event Action<StationIngredientSlot, IngredientContainer> InstalledContainerChanged;
 
+    public static IReadOnlyCollection<StationIngredientSlot> AllActiveSlots => ActiveSlots;
+
     public static StationIngredientSlot FindSlotContaining(PickupItem item)
     {
         if (item == null || !item.IsSpawned)

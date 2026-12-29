@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
 public class IngredientContainer : PickupItem, IProductItem
 {
     private const float Epsilon = 0.0001f;
+    private static readonly HashSet<IngredientContainer> ActiveContainers = new();
+
+    public static IReadOnlyCollection<IngredientContainer> AllActiveContainers => ActiveContainers;
 
     [Header("Main Settings")]
     [SerializeField] private ProductDefinition productDefinition;
@@ -100,6 +104,8 @@ public class IngredientContainer : PickupItem, IProductItem
     {
         base.OnNetworkSpawn();
 
+        ActiveContainers.Add(this);
+
         if (IsServer)
         {
             ResolveInitialAmounts(out float max, out float starting);
@@ -115,6 +121,8 @@ public class IngredientContainer : PickupItem, IProductItem
 
     public override void OnNetworkDespawn()
     {
+        ActiveContainers.Remove(this);
+
         maxAmount.OnValueChanged -= HandleMaxAmountChanged;
         remainingAmount.OnValueChanged -= HandleRemainingAmountChanged;
 
