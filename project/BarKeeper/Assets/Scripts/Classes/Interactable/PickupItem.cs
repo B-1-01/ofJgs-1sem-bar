@@ -37,6 +37,7 @@ public class PickupItem : Interactable
     public bool IsLockedInPlace => isLockedInPlace.Value;
     public ShelfSection CurrentShelfSection { get; private set; }
     public StationIngredientSlot CurrentStationSlot { get; private set; }
+    public CocktailIngredientRack CurrentIngredientRack { get; private set; }
     public virtual float Weight => weight;
     protected virtual bool CanBePickedUp => true;
     protected virtual bool PredictPickupLocally => true;
@@ -104,6 +105,24 @@ public class PickupItem : Interactable
         }
     }
 
+    // Tracks which cocktail ingredient rack holds this item on the server
+    public void ServerSetIngredientRack(CocktailIngredientRack newRack)
+    {
+        if (!IsServer)
+            return;
+
+        if (CurrentIngredientRack == newRack)
+            return;
+
+        CocktailIngredientRack previous = CurrentIngredientRack;
+        CurrentIngredientRack = newRack;
+
+        if (previous != null)
+        {
+            previous.ServerTryRemoveItem(this);
+        }
+    }
+
     public override void OnNetworkDespawn()
     {
         if (IsServer)
@@ -113,6 +132,9 @@ public class PickupItem : Interactable
 
             if (CurrentStationSlot != null)
                 ServerSetStationSlot(null);
+
+            if (CurrentIngredientRack != null)
+                ServerSetIngredientRack(null);
         }
 
         Despawning?.Invoke(this);
@@ -213,6 +235,7 @@ public class PickupItem : Interactable
 
         ServerSetShelfSection(null);
         ServerSetStationSlot(null);
+        ServerSetIngredientRack(null);
         isLockedInPlace.Value = false;
         holderClientId.Value = player.OwnerClientId;
         AttachLocallyTo(player);
@@ -256,6 +279,7 @@ public class PickupItem : Interactable
     {
         ServerSetShelfSection(null);
         ServerSetStationSlot(null);
+        ServerSetIngredientRack(null);
         isLockedInPlace.Value = false;
         holderClientId.Value = NoHolder;
         DetachLocally();
@@ -272,6 +296,7 @@ public class PickupItem : Interactable
     {
         ServerSetShelfSection(null);
         ServerSetStationSlot(null);
+        ServerSetIngredientRack(null);
         isLockedInPlace.Value = false;
         transform.SetPositionAndRotation(position, rotation);
 

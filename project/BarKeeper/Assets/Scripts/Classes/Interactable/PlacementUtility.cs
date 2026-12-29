@@ -23,6 +23,10 @@ public static class PlacementUtility
             StationIngredientSlot slot = StationIngredientSlot.FindSlotContaining(hitItem);
             if (slot != null)
                 return slot;
+
+            CocktailIngredientRack rack = CocktailIngredientRack.FindRackContaining(hitItem);
+            if (rack != null)
+                return rack;
         }
 
         // Fallback for machines where the placement target sits on a child object (e.g. PeanutsStation)
@@ -32,8 +36,8 @@ public static class PlacementUtility
             IPlacementTarget[] childTargets = netObj.GetComponentsInChildren<IPlacementTarget>();
             for (int i = 0; i < childTargets.Length; i++)
             {
-                // Ingredient slots require aiming at their own collider directly
-                if (childTargets[i] is not StationIngredientSlot)
+                // Ingredient slots/racks require aiming at their own collider directly
+                if (childTargets[i] is not StationIngredientSlot && childTargets[i] is not CocktailIngredientRack)
                     return childTargets[i];
             }
         }
