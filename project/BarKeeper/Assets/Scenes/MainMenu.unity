@@ -898,6 +898,7 @@ MonoBehaviour:
   lobbyPanel: {fileID: 1913478231}
   lobbyIdInput: {fileID: 1103874188}
   statusText: {fileID: 452350050}
+  menuLoginManager: {fileID: 579919998}
   gameplayScene: {fileID: 102900000, guid: 26101e6be6c123743a39e15543e94ebb, type: 3}
   gameplayScenePath: Assets/Scenes/SampleScene.unity
 --- !u!4 &723811879
@@ -1271,7 +1272,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &863051788
 Transform:
   m_ObjectHideFlags: 0
@@ -1578,7 +1579,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!114 &961848382
 MonoBehaviour:
   m_ObjectHideFlags: 0
