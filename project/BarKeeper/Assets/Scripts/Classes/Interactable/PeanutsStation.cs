@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
 public class PeanutsStation : Interactable, IPlacementTarget
 {
     private const float Epsilon = 0.001f;
+    private static readonly HashSet<PeanutsStation> ActiveStations = new();
 
     [Header("Dispenser Setup")]
     [SerializeField] private Transform bowlRestPoint;
@@ -38,10 +40,15 @@ public class PeanutsStation : Interactable, IPlacementTarget
         NetworkVariableWritePermission.Server
     );
 
+    public static IReadOnlyCollection<PeanutsStation> AllActiveStations => ActiveStations;
+
     public Transform BowlRestPoint => bowlRestPoint;
     public float DispenseAmountGrams => dispenseAmountGrams;
 
     public StationIngredientSlot PeanutSupplySlot => peanutSupplySlot;
+    public ProductDefinition PeanutSackProduct => peanutSackProduct != null
+        ? peanutSackProduct
+        : (peanutSupplySlot != null ? peanutSupplySlot.RequiredProduct : null);
     public IngredientContainer InstalledSack => peanutSupplySlot != null ? peanutSupplySlot.InstalledContainer : null;
     public bool HasInstalledSack => peanutSupplySlot != null && peanutSupplySlot.HasInstalledContainer;
     public bool NeedsSackRemoval => peanutSupplySlot != null && peanutSupplySlot.NeedsReplacement;
@@ -68,6 +75,7 @@ public class PeanutsStation : Interactable, IPlacementTarget
     {
         base.OnNetworkSpawn();
 
+        ActiveStations.Add(this);
         ResolveSupplySlot();
 
         if (IsServer)
@@ -90,6 +98,7 @@ public class PeanutsStation : Interactable, IPlacementTarget
 
     public override void OnNetworkDespawn()
     {
+        ActiveStations.Remove(this);
         storedPeanutsGrams.OnValueChanged -= HandleStoredPeanutsChanged;
         maxStoredPeanutsGrams.OnValueChanged -= HandleMaxStoredPeanutsChanged;
 

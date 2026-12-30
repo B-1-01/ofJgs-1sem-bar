@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using Unity.Collections;
@@ -13,6 +14,8 @@ using UnityEngine.UI;
 /// </summary>
 public class Package : PickupItem
 {
+    private static readonly HashSet<Package> ActivePackages = new();
+
     [Header("Product Configuration")]
     [SerializeField] private ProductCatalog productCatalog;
     [SerializeField] private ProductDefinition initialProduct;
@@ -55,6 +58,8 @@ public class Package : PickupItem
     private bool hasPendingServerInit;
     private ProductDefinition pendingProduct;
     private int pendingQuantity;
+
+    public static IReadOnlyCollection<Package> AllActivePackages => ActivePackages;
 
     public ProductDefinition ProductDefinition => resolvedProduct != null ? resolvedProduct : initialProduct;
 
@@ -145,6 +150,8 @@ public class Package : PickupItem
     {
         base.OnNetworkSpawn();
 
+        ActivePackages.Add(this);
+
         if (IsServer)
         {
             if (hasPendingServerInit && pendingProduct != null)
@@ -177,6 +184,8 @@ public class Package : PickupItem
 
     public override void OnNetworkDespawn()
     {
+        ActivePackages.Remove(this);
+
         syncedProductId.OnValueChanged -= HandleProductIdChanged;
         maxQuantity.OnValueChanged -= HandleMaxQuantityChanged;
         remainingQuantity.OnValueChanged -= HandleRemainingQuantityChanged;
