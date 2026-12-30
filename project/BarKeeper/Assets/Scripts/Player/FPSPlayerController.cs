@@ -109,10 +109,10 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (!IsOwner)
             return;
-        
+
         playerHUD = FindFirstObjectByType<PlayerHUD>();
 
-        if(playerHUD != null)
+        if (playerHUD != null)
         {
             playerHUD.RegisterLocalPlayer(this);
         }
@@ -134,25 +134,19 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (IsOwner)
         {
-            if(playerHUD != null)
+            if (playerHUD != null)
                 playerHUD.UnregisterLocalPlayer(this);
-            
-            if(pauseMenu != null)
+
+            if (pauseMenu != null)
                 pauseMenu.UnregisterLocalPlayer(this);
 
             SetCursorLocked(false);
 
-            if(GameInputManager.Instance != null)
+            if (GameInputManager.Instance != null)
             {
                 GameInputManager.Instance.SetGameplayEnabled(false);
                 GameInputManager.Instance.DisableStationInputs();
             }
-        }
-
-        if(GameInputManager.Instance != null)
-        {
-            GameInputManager.Instance.SetGameplayEnabled(false);
-            GameInputManager.Instance.DisableStationInputs();
         }
 
         if (playerCamera != null)
@@ -170,7 +164,7 @@ public class FPSPlayerController : NetworkBehaviour
         if (!IsSpawned || !IsOwner)
             return;
 
-        if(GameInputManager.Instance == null)
+        if (GameInputManager.Instance == null)
             return;
 
         HandleDebugInput();
@@ -311,8 +305,8 @@ public class FPSPlayerController : NetworkBehaviour
 
         if (IsSpawned && IsOwner)
             SetCursorLocked(enabled);
-        
-        if(IsSpawned && IsOwner && GameInputManager.Instance != null)
+
+        if (IsSpawned && IsOwner && GameInputManager.Instance != null)
         {
             GameInputManager.Instance.SetGameplayEnabled(enabled);
         }
@@ -320,17 +314,17 @@ public class FPSPlayerController : NetworkBehaviour
 
     public void RegisterExternalPanel(System.Action closeAction)
     {
-        if(!IsOwner || pauseMenu == null)
+        if (!IsOwner || pauseMenu == null)
             return;
-        
+
         pauseMenu.RegisterExternalPanel(this, closeAction);
     }
 
     public void UnregisterExternalPanel()
     {
-        if(!IsOwner || pauseMenu == null)
+        if (!IsOwner || pauseMenu == null)
             return;
-        
+
         pauseMenu.UnregisterExternalPanel(this);
     }
 
@@ -359,7 +353,7 @@ public class FPSPlayerController : NetworkBehaviour
     // Interaction
     private void HandleInteractionDetection()
     {
-        if(playerCamera == null) return;
+        if (playerCamera == null) return;
 
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
         if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore))
