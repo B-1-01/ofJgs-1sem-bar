@@ -1,16 +1,35 @@
+using System;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-public class CocktailPrepStation : Station
+[Serializable]
+public struct CocktailPourOverride
 {
+    public IngredientType Ingredient;
+    public bool ContinuousPour;
+    [Min(0.01f)] public float Amount;
+}
+
+public class CocktailPrepStation : Station, IPlacementTarget
+{
+    private const float Epsilon = 0.0001f;
+
     [Header("Cocktail Station Setup")]
     [SerializeField] private bool requireEmptyHands = false;
     [SerializeField] private LayerMask ingredientLayer = ~0;
 
-    [Header("Restock Slots")]
+    [Header("Ingredient Racks & Slots")]
+    [SerializeField] private List<CocktailIngredientRack> ingredientRacks = new();
     [SerializeField] private List<StationIngredientSlot> ingredientSlots = new();
+
+    [Header("Rack Pour Defaults")]
+    [Min(0.01f)]
+    [SerializeField] private float defaultPourRateMlPerSecond = 5f;
+    [Min(0.01f)]
+    [SerializeField] private float defaultUnitsPerClick = 1f;
+    [SerializeField] private List<CocktailPourOverride> pourOverrides = new();
 
     [Header("Mixing Settings")]
     [SerializeField] private float mixDurationSeconds = 1.5f;
@@ -21,8 +40,11 @@ public class CocktailPrepStation : Station
         NetworkVariableWritePermission.Server
     );
 
+    private readonly List<CocktailIngredientSource> ingredientSources = new();
+
     private DrinkContainer currentGlass;
     private CocktailIngredientSource hoveredSource;
+    private IngredientContainer hoveredRackContainer;
     private float mixProgress;
 
     private float pourTimer = 1f;
@@ -32,21 +54,30 @@ public class CocktailPrepStation : Station
     public float MixProgress => mixProgress;
     public bool IsMixed => currentGlass != null && currentGlass.IsMixed;
     public DrinkContainer CurrentGlass => currentGlass;
+    public IReadOnlyList<CocktailIngredientRack> IngredientRacks => ingredientRacks;
     public IReadOnlyList<StationIngredientSlot> IngredientSlots => ingredientSlots;
+    public IReadOnlyList<CocktailIngredientSource> IngredientSources => ingredientSources;
+
+    // Lifecycle
 
     protected override void Awake()
     {
         base.Awake();
 
+        if (ingredientRacks.Count == 0)
+            GetComponentsInChildren(true, ingredientRacks);
+
         if (ingredientSlots.Count == 0)
-        {
             GetComponentsInChildren(true, ingredientSlots);
-        }
+
+        CacheIngredientSources();
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+
+        CacheIngredientSources();
 
         for (int i = 0; i < ingredientSlots.Count; i++)
         {
@@ -66,6 +97,26 @@ public class CocktailPrepStation : Station
         base.OnNetworkDespawn();
     }
 
+    private void CacheIngredientSources()
+    {
+        ingredientSources.Clear();
+        GetComponentsInChildren(true, ingredientSources);
+
+        for (int i = 0; i < ingredientSources.Count; i++)
+        {
+            CocktailIngredientSource source = ingredientSources[i];
+            if (source == null)
+                continue;
+
+            source.ResolveSlot();
+
+            if (source.IngredientSlot == null && source.Ingredient != IngredientType.None)
+                source.ResolveSlot(GetSlotForIngredient(source.Ingredient));
+        }
+    }
+
+    // Restock Queries (supports both unified CocktailIngredientRack and individual StationIngredientSlots)
+
     public StationIngredientSlot GetSlotForIngredient(IngredientType ingredient)
     {
         for (int i = 0; i < ingredientSlots.Count; i++)
@@ -78,26 +129,75 @@ public class CocktailPrepStation : Station
         return null;
     }
 
+    public CocktailIngredientSource GetSourceForSlot(StationIngredientSlot slot)
+    {
+        if (slot == null)
+            return null;
+
+        for (int i = 0; i < ingredientSources.Count; i++)
+        {
+            CocktailIngredientSource source = ingredientSources[i];
+            if (source != null && source.IngredientSlot == slot)
+                return source;
+        }
+
+        return null;
+    }
+
+    public IngredientContainer GetInstalledContainer(IngredientType ingredient)
+    {
+        for (int i = 0; i < ingredientRacks.Count; i++)
+        {
+            if (ingredientRacks[i] == null)
+                continue;
+
+            IngredientContainer container = ingredientRacks[i].GetContainerForIngredient(ingredient);
+            if (container != null)
+                return container;
+        }
+
+        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
+        return slot != null ? slot.InstalledContainer : null;
+    }
+
     public bool HasInstalledIngredient(IngredientType ingredient)
     {
-        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
-        return slot != null && slot.HasInstalledContainer;
+        return GetInstalledContainer(ingredient) != null;
     }
 
     public bool HasAvailableIngredient(IngredientType ingredient)
     {
-        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
-        return slot != null && slot.HasAvailableIngredient;
+        IngredientContainer container = GetInstalledContainer(ingredient);
+        return container != null && !container.IsEmpty;
     }
 
     public bool NeedsReplacement(IngredientType ingredient)
     {
-        StationIngredientSlot slot = GetSlotForIngredient(ingredient);
-        return slot != null && slot.NeedsReplacement;
+        IngredientContainer container = GetInstalledContainer(ingredient);
+        return container != null && container.IsEmpty;
+    }
+
+    private bool IsContainerInStationRacks(IngredientContainer container)
+    {
+        if (container == null || !container.IsSpawned)
+            return false;
+
+        for (int i = 0; i < ingredientRacks.Count; i++)
+        {
+            if (ingredientRacks[i] != null && ingredientRacks[i].Contains(container))
+                return true;
+        }
+
+        return false;
     }
 
     private void HandleIngredientSlotChanged(StationIngredientSlot slot, IngredientContainer container)
     {
+        if (hoveredSource != null && hoveredSource.IngredientSlot == slot)
+        {
+            hoveredSource.SetHighlighted(container != null && hoveredSource.CanPourNow());
+        }
+
         if (container != null)
         {
             Debug.Log(
@@ -111,6 +211,91 @@ public class CocktailPrepStation : Station
         }
     }
 
+    // Glass Placement (IPlacementTarget)
+
+    public bool CanAcceptHeldItem(PickupItem item) => CanAcceptGlass(item);
+
+    public bool TryGetPreview(PickupItem item, out GameObject previewSource, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        previewSource = item != null ? item.gameObject : null;
+        return TryGetGlassPlacementPose(item, out worldPos, out worldRot);
+    }
+
+    public void RequestPlaceHeldItem(FPSPlayerController player) => RequestPlaceGlass(player);
+
+    public bool CanAcceptGlass(PickupItem item)
+    {
+        if (!IsSpawned || IsInUse || glassRestPoint == null)
+            return false;
+
+        if (item is not DrinkContainer container ||
+            container.GlassType == GlassType.Bowl ||
+            !container.IsSpawned ||
+            !container.CanPrepare)
+        {
+            return false;
+        }
+
+        return FindGlassOnRestPoint() == null;
+    }
+
+    public bool TryGetGlassPlacementPose(PickupItem item, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        worldPos = Vector3.zero;
+        worldRot = Quaternion.identity;
+
+        if (!CanAcceptGlass(item))
+            return false;
+
+        float bottomOffset = PlacementUtility.GetBottomOffset(item);
+        worldPos = glassRestPoint.position + glassRestPoint.up * bottomOffset;
+        worldRot = glassRestPoint.rotation;
+        return true;
+    }
+
+    public void RequestPlaceGlass(FPSPlayerController player)
+    {
+        if (!IsSpawned || player == null || !player.HasHeldItem)
+            return;
+
+        if (!CanAcceptGlass(player.CurrentlyHeldItem))
+            return;
+
+        RequestPlaceGlassRpc(player.NetworkObjectId, player.CurrentlyHeldItem.NetworkObjectId);
+    }
+
+    [Rpc(SendTo.Server)]
+    private void RequestPlaceGlassRpc(ulong playerNetworkObjectId, ulong glassNetworkObjectId, RpcParams rpcParams = default)
+    {
+        ulong senderId = rpcParams.Receive.SenderClientId;
+
+        if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(playerNetworkObjectId, out NetworkObject playerNetObj))
+            return;
+
+        FPSPlayerController player = playerNetObj.GetComponent<FPSPlayerController>();
+        if (player == null || player.OwnerClientId != senderId)
+            return;
+
+        float maxRange = player.InteractRange;
+        float sqrDist = (player.transform.position - transform.position).sqrMagnitude;
+        if (sqrDist > (maxRange * maxRange) + 2f)
+            return;
+
+        if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(glassNetworkObjectId, out NetworkObject glassNetObj))
+            return;
+
+        DrinkContainer glass = glassNetObj.GetComponent<DrinkContainer>();
+        if (glass == null || !glass.IsHeldBy(senderId))
+            return;
+
+        if (!TryGetGlassPlacementPose(glass, out Vector3 placePos, out Quaternion placeRot))
+            return;
+
+        glass.ServerPlaceAt(placePos, placeRot, makeKinematic: false);
+    }
+
+    // Station Entry & Minigame
+
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
         if (requireEmptyHands && player.HasHeldItem)
@@ -121,28 +306,39 @@ public class CocktailPrepStation : Station
         return HasGlass && currentGlass.CanPrepare;
     }
 
-    private void CheckForGlassOnRestPoint()
+    private DrinkContainer FindGlassOnRestPoint()
     {
-        if (glassRestPoint == null) return;
+        if (glassRestPoint == null)
+            return null;
 
         Collider[] hits = Physics.OverlapSphere(glassRestPoint.position, detectionRadius);
-        foreach (var hit in hits)
+        for (int i = 0; i < hits.Length; i++)
         {
-            DrinkContainer glass = hit.GetComponentInParent<DrinkContainer>();
-            if (glass != null && glass.GlassType != GlassType.Bowl && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
+            DrinkContainer glass = hits[i].GetComponentInParent<DrinkContainer>();
+            if (glass != null &&
+                glass.GlassType != GlassType.Bowl &&
+                glass.IsSpawned &&
+                !glass.IsHeld &&
+                !glass.IsBeingConsumed)
             {
-                currentGlass = glass;
-                if (IsServer)
-                {
-                    currentGlassRef.Value = new NetworkObjectReference(glass.NetworkObject);
-                }
-                return;
+                return glass;
             }
         }
 
-        currentGlass = null;
+        return null;
+    }
+
+    private void CheckForGlassOnRestPoint()
+    {
+        DrinkContainer glass = FindGlassOnRestPoint();
+        currentGlass = glass;
+
         if (IsServer)
-            currentGlassRef.Value = default;
+        {
+            currentGlassRef.Value = glass != null
+                ? new NetworkObjectReference(glass.NetworkObject)
+                : default;
+        }
     }
 
     protected override void OnMinigameStarted()
@@ -166,7 +362,7 @@ public class CocktailPrepStation : Station
     {
         base.OnMinigameExited();
 
-        ClearHoveredSource();
+        ClearHoveredSelection();
 
         if (currentGlass != null)
             currentGlass.SetLocalMixPreview(currentGlass.IsMixed ? 1f : 0f);
@@ -190,7 +386,7 @@ public class CocktailPrepStation : Station
         if (currentGlass == null)
         {
             SetDirtyGlassFeedback(false);
-            ClearHoveredSource();
+            ClearHoveredSelection();
             return;
         }
 
@@ -198,7 +394,7 @@ public class CocktailPrepStation : Station
 
         if (!currentGlass.CanPrepare || currentGlass.IsHeld)
         {
-            ClearHoveredSource();
+            ClearHoveredSelection();
             return;
         }
 
@@ -222,33 +418,80 @@ public class CocktailPrepStation : Station
             return;
 
         Ray ray = stationCamera.ScreenPointToRay(GameInputManager.Instance.Actions.Cocktail.PointerPosition.ReadValue<Vector2>());
+        IngredientContainer foundRackContainer = null;
         CocktailIngredientSource foundSource = null;
         float closestDist = float.MaxValue;
 
         RaycastHit[] hits = Physics.RaycastAll(ray, 5f, ingredientLayer, QueryTriggerInteraction.Ignore);
-        foreach (var hit in hits)
+        for (int i = 0; i < hits.Length; i++)
         {
-            CocktailIngredientSource source = hit.collider.GetComponentInParent<CocktailIngredientSource>();
-            if (source != null && hit.distance < closestDist)
+            if (hits[i].distance >= closestDist)
+                continue;
+
+            IngredientContainer rackContainer = ResolveRackContainer(hits[i].collider);
+            if (rackContainer != null)
             {
-                closestDist = hit.distance;
+                closestDist = hits[i].distance;
+                foundRackContainer = rackContainer;
+                foundSource = null;
+                continue;
+            }
+
+            CocktailIngredientSource source = ResolveIngredientSource(hits[i].collider);
+            if (source != null)
+            {
+                closestDist = hits[i].distance;
                 foundSource = source;
+                foundRackContainer = null;
             }
         }
 
-        if (hoveredSource != foundSource)
+        if (foundRackContainer != null)
         {
-            pourTimer = 1f;
-            ClearHoveredSource();
-            hoveredSource = foundSource;
-            if (hoveredSource != null)
-                hoveredSource.SetHighlighted(true);
+            UpdateRackContainerHoverAndPour(foundRackContainer);
+            return;
         }
 
-        if (hoveredSource == null || hoveredSource.Ingredient == IngredientType.None)
-            return;
+        UpdateSourceHoverAndPour(foundSource);
+    }
 
-        if (hoveredSource.ContinuousPour)
+    private void UpdateRackContainerHoverAndPour(IngredientContainer container)
+    {
+        if (hoveredSource != null)
+        {
+            hoveredSource.SetHighlighted(false);
+            hoveredSource = null;
+        }
+
+        bool canPour = CanPourFromRackContainer(container);
+
+        if (hoveredRackContainer != container)
+        {
+            pourTimer = 1f;
+            if (hoveredRackContainer != null)
+                hoveredRackContainer.OnFocusExit();
+
+            hoveredRackContainer = container;
+            if (canPour)
+                hoveredRackContainer.OnFocusEnter();
+        }
+        else if (!canPour && hoveredRackContainer != null)
+        {
+            hoveredRackContainer.OnFocusExit();
+        }
+
+        if (!canPour)
+        {
+            if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.WasPressedThisFrame())
+            {
+                Debug.Log($"[CocktailPrepStation] Cannot add ingredient: '{container.ObjectName}' is empty.", this);
+            }
+            return;
+        }
+
+        GetPourConfigForContainer(container, out bool continuousPour, out _);
+
+        if (continuousPour)
         {
             if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.IsPressed())
             {
@@ -258,7 +501,7 @@ public class CocktailPrepStation : Station
                     pourTimer -= 1f;
                     mixProgress = 0f;
                     currentGlass.SetLocalMixPreview(0f);
-                    RequestAddIngredientRpc(hoveredSource.Ingredient, hoveredSource.PourRatePerSecond);
+                    RequestAddFromRackRpc(container.NetworkObjectId, container.IngredientType);
                 }
             }
             else
@@ -272,9 +515,150 @@ public class CocktailPrepStation : Station
             {
                 mixProgress = 0f;
                 currentGlass.SetLocalMixPreview(0f);
-                RequestAddIngredientRpc(hoveredSource.Ingredient, hoveredSource.AmountPerClick);
+                RequestAddFromRackRpc(container.NetworkObjectId, container.IngredientType);
             }
         }
+    }
+
+    private void UpdateSourceHoverAndPour(CocktailIngredientSource foundSource)
+    {
+        if (hoveredRackContainer != null)
+        {
+            hoveredRackContainer.OnFocusExit();
+            hoveredRackContainer = null;
+        }
+
+        if (hoveredSource != foundSource)
+        {
+            pourTimer = 1f;
+            if (hoveredSource != null)
+                hoveredSource.SetHighlighted(false);
+
+            hoveredSource = foundSource;
+            if (hoveredSource != null && hoveredSource.CanPourNow())
+                hoveredSource.SetHighlighted(true);
+        }
+        else if (hoveredSource != null && !hoveredSource.CanPourNow())
+        {
+            hoveredSource.SetHighlighted(false);
+        }
+
+        if (hoveredSource == null || hoveredSource.Ingredient == IngredientType.None)
+            return;
+
+        int sourceIndex = ingredientSources.IndexOf(hoveredSource);
+        if (sourceIndex < 0)
+            return;
+
+        if (!hoveredSource.CanPourNow())
+        {
+            if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.WasPressedThisFrame())
+            {
+                string reason = hoveredSource.HasInstalledContainer
+                    ? $"'{hoveredSource.Ingredient}' container is empty."
+                    : $"No '{hoveredSource.Ingredient}' container installed.";
+                Debug.Log($"[CocktailPrepStation] Cannot add ingredient: {reason}", this);
+            }
+            return;
+        }
+
+        if (hoveredSource.ContinuousPour)
+        {
+            if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.IsPressed())
+            {
+                pourTimer += Time.deltaTime;
+                if (pourTimer >= 1f)
+                {
+                    pourTimer -= 1f;
+                    mixProgress = 0f;
+                    currentGlass.SetLocalMixPreview(0f);
+                    RequestAddIngredientRpc(sourceIndex, hoveredSource.Ingredient);
+                }
+            }
+            else
+            {
+                pourTimer = 1f;
+            }
+        }
+        else
+        {
+            if (GameInputManager.Instance.Actions.Cocktail.AddIngredient.WasPressedThisFrame())
+            {
+                mixProgress = 0f;
+                currentGlass.SetLocalMixPreview(0f);
+                RequestAddIngredientRpc(sourceIndex, hoveredSource.Ingredient);
+            }
+        }
+    }
+
+    private IngredientContainer ResolveRackContainer(Collider hitCollider)
+    {
+        if (hitCollider == null || ingredientRacks.Count == 0)
+            return null;
+
+        IngredientContainer container = hitCollider.GetComponentInParent<IngredientContainer>();
+        if (container != null && IsContainerInStationRacks(container))
+            return container;
+
+        return null;
+    }
+
+    private CocktailIngredientSource ResolveIngredientSource(Collider hitCollider)
+    {
+        if (hitCollider == null)
+            return null;
+
+        CocktailIngredientSource direct = hitCollider.GetComponentInParent<CocktailIngredientSource>();
+        if (direct != null && ingredientSources.Contains(direct))
+            return direct;
+
+        PickupItem hitItem = hitCollider.GetComponentInParent<PickupItem>();
+        if (hitItem != null && hitItem.IsSpawned)
+        {
+            StationIngredientSlot slot = StationIngredientSlot.FindSlotContaining(hitItem);
+            if (slot != null && ingredientSlots.Contains(slot))
+                return GetSourceForSlot(slot);
+        }
+
+        return null;
+    }
+
+    private bool CanPourFromRackContainer(IngredientContainer container)
+    {
+        if (container == null || !container.IsSpawned || container.IsEmpty || container.IngredientType == IngredientType.None)
+            return false;
+
+        GetPourConfigForContainer(container, out bool continuousPour, out float amount);
+        if (!continuousPour && container.ContentUnit == IngredientUnit.Units)
+            return container.HasEnough(amount);
+
+        return container.RemainingAmount > Epsilon;
+    }
+
+    private void GetPourConfigForContainer(IngredientContainer container, out bool continuousPour, out float amount)
+    {
+        if (container != null)
+        {
+            for (int i = 0; i < pourOverrides.Count; i++)
+            {
+                if (pourOverrides[i].Ingredient == container.IngredientType)
+                {
+                    continuousPour = pourOverrides[i].ContinuousPour;
+                    amount = Mathf.Max(0.01f, pourOverrides[i].Amount);
+                    return;
+                }
+            }
+
+            if (container.ContentUnit == IngredientUnit.Units)
+            {
+                continuousPour = false;
+                amount = Mathf.Max(0.01f, defaultUnitsPerClick);
+                return;
+            }
+        }
+
+        continuousPour = true;
+        amount = Mathf.Max(0.01f, defaultPourRateMlPerSecond);
     }
 
     private void HandleMixing()
@@ -298,10 +682,76 @@ public class CocktailPrepStation : Station
         }
     }
 
+    // Server RPCs
+
+    // Host validates the container is installed in this station's rack and consumes authoritatively
     [Rpc(SendTo.Server)]
-    private void RequestAddIngredientRpc(IngredientType ingredient, float amountMl, RpcParams rpcParams = default)
+    private void RequestAddFromRackRpc(ulong containerNetworkObjectId, IngredientType expectedIngredient, RpcParams rpcParams = default)
     {
         if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
+
+        if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(containerNetworkObjectId, out NetworkObject containerNetObj))
+            return;
+
+        IngredientContainer container = containerNetObj.GetComponent<IngredientContainer>();
+        if (container == null || !container.IsSpawned || container.IsEmpty)
+            return;
+
+        if (container.IngredientType == IngredientType.None || container.IngredientType != expectedIngredient)
+            return;
+
+        if (!IsContainerInStationRacks(container))
+            return;
+
+        if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject glassNetObj))
+            currentGlass = glassNetObj.GetComponent<DrinkContainer>();
+
+        if (currentGlass == null || currentGlass.IsFull || currentGlass.IsHeld || !currentGlass.CanPrepare)
+            return;
+
+        float remainingCapacity = Mathf.Max(0f, currentGlass.MaxCapacityMl - currentGlass.TotalVolume);
+        if (remainingCapacity <= Epsilon)
+            return;
+
+        GetPourConfigForContainer(container, out bool continuousPour, out float desiredAmount);
+
+        float consumedAmount;
+        if (!continuousPour && container.ContentUnit == IngredientUnit.Units)
+        {
+            if (remainingCapacity + Epsilon < desiredAmount)
+                return;
+
+            if (!container.ServerTryConsumeExact(desiredAmount))
+                return;
+
+            consumedAmount = desiredAmount;
+        }
+        else
+        {
+            float requested = Mathf.Min(desiredAmount, remainingCapacity);
+            consumedAmount = container.ServerConsume(requested);
+        }
+
+        if (consumedAmount > Epsilon)
+            currentGlass.ServerAddIngredient(container.IngredientType, consumedAmount);
+    }
+
+    // Host validates the source, its installed container, and the authoritative consumption amount
+    [Rpc(SendTo.Server)]
+    private void RequestAddIngredientRpc(int sourceIndex, IngredientType expectedIngredient, RpcParams rpcParams = default)
+    {
+        if (!IsUsedBy(rpcParams.Receive.SenderClientId))
+            return;
+
+        if (sourceIndex < 0 || sourceIndex >= ingredientSources.Count)
+            return;
+
+        CocktailIngredientSource source = ingredientSources[sourceIndex];
+        if (source == null || source.Ingredient == IngredientType.None || source.Ingredient != expectedIngredient)
+            return;
+
+        if (source.IngredientSlot == null || !ingredientSlots.Contains(source.IngredientSlot))
             return;
 
         if (currentGlass == null && currentGlassRef.Value.TryGet(out NetworkObject netObj))
@@ -313,11 +763,13 @@ public class CocktailPrepStation : Station
             return;
 
         float remainingCapacity = Mathf.Max(0f, currentGlass.MaxCapacityMl - currentGlass.TotalVolume);
+        if (remainingCapacity <= Epsilon)
+            return;
 
-        float clampedAmount = Mathf.Min(amountMl, remainingCapacity);
+        if (!source.ServerTryConsumeForGlass(remainingCapacity, out float consumedAmount))
+            return;
 
-        if (clampedAmount > 0f)
-            currentGlass.ServerAddIngredient(ingredient, clampedAmount);
+        currentGlass.ServerAddIngredient(source.Ingredient, consumedAmount);
     }
 
     [Rpc(SendTo.Server)]
@@ -352,12 +804,18 @@ public class CocktailPrepStation : Station
             currentGlass.ServerDiscardContents();
     }
 
-    private void ClearHoveredSource()
+    private void ClearHoveredSelection()
     {
         if (hoveredSource != null)
         {
             hoveredSource.SetHighlighted(false);
             hoveredSource = null;
+        }
+
+        if (hoveredRackContainer != null)
+        {
+            hoveredRackContainer.OnFocusExit();
+            hoveredRackContainer = null;
         }
     }
 
@@ -369,4 +827,4 @@ public class CocktailPrepStation : Station
             Gizmos.DrawWireSphere(glassRestPoint.position, detectionRadius);
         }
     }
-}
+}
