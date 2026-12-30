@@ -182,6 +182,7 @@ Transform:
   - {fileID: 9165375180386980094}
   - {fileID: 328974077624575452}
   - {fileID: 3248395284520611639}
+  - {fileID: 5362086543501637607}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &2795471055472649654
@@ -274,7 +275,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 2785167201
+  GlobalObjectIdHash: 4284134413
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
@@ -321,14 +322,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BeerTapStation
   ShowTopMostFoldoutHeaderGroup: 1
   objectName: Objeto
-  outline: {fileID: 1083537927198663255}
   stationCamera: {fileID: 5824927734214260766}
   inUseIndicator: {fileID: 40335668157386433}
-  tapNozzlePoint: {fileID: 328974077624575452}
+  dirtyGlassMessage: {fileID: 0}
   glassRestPoint: {fileID: 3248395284520611639}
   detectionRadius: 0.35
+  tapNozzlePoint: {fileID: 328974077624575452}
+  beerKegSlot: {fileID: 0}
   mouseSensitivity: 0.15
-  pourRateClPerSecond: 4
+  pourRateMlPerSecond: 40
   maxTurbulenceFactor: 0.75
 --- !u!1 &2062297170803403314
 GameObject:
@@ -489,3 +491,79 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!1 &3124379361876934762
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5362086543501637607}
+  - component: {fileID: 8895490667588033826}
+  - component: {fileID: 5158924103817925339}
+  m_Layer: 0
+  m_Name: KegPosition
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5362086543501637607
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3124379361876934762}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.70710677, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: 0.73, y: -0.5, z: 0.054}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 706071592086136685}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &8895490667588033826
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3124379361876934762}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.6, y: 0.85, z: 0.45}
+  m_Center: {x: 0, y: 0.425, z: 0}
+--- !u!114 &5158924103817925339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3124379361876934762}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9cc5eb7e164bf1b4d91e2b4bfd75f23e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StationIngredientSlot
+  ShowTopMostFoldoutHeaderGroup: 1
+  requiredIngredient: 2
+  requiredProduct: {fileID: 0}
+  alignRotationToSlot: 1
+  debugInstalledItemName: 
+  debugRemainingAmount: 0
+  debugMaxAmount: 0
+  debugNeedsReplacement: 0
+  alwaysShowGizmos: 1
+  showSceneLabel: 1

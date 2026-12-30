@@ -36,6 +36,7 @@ public class PickupItem : Interactable
     public bool IsHeldBy(ulong clientId) => holderClientId.Value == clientId;
     public bool IsLockedInPlace => isLockedInPlace.Value;
     public ShelfSection CurrentShelfSection { get; private set; }
+    public StationIngredientSlot CurrentStationSlot { get; private set; }
     public virtual float Weight => weight;
     protected virtual bool CanBePickedUp => true;
     protected virtual bool PredictPickupLocally => true;
@@ -85,11 +86,33 @@ public class PickupItem : Interactable
         }
     }
 
+    // Tracks which station slot holds this item on the server
+    public void ServerSetStationSlot(StationIngredientSlot newSlot)
+    {
+        if (!IsServer)
+            return;
+
+        if (CurrentStationSlot == newSlot)
+            return;
+
+        StationIngredientSlot previous = CurrentStationSlot;
+        CurrentStationSlot = newSlot;
+
+        if (previous != null)
+        {
+            previous.ServerTryRemoveItem(this);
+        }
+    }
+
     public override void OnNetworkDespawn()
     {
-        if (IsServer && CurrentShelfSection != null)
+        if (IsServer)
         {
-            ServerSetShelfSection(null);
+            if (CurrentShelfSection != null)
+                ServerSetShelfSection(null);
+
+            if (CurrentStationSlot != null)
+                ServerSetStationSlot(null);
         }
 
         Despawning?.Invoke(this);
@@ -189,6 +212,7 @@ public class PickupItem : Interactable
             return false;
 
         ServerSetShelfSection(null);
+        ServerSetStationSlot(null);
         isLockedInPlace.Value = false;
         holderClientId.Value = player.OwnerClientId;
         AttachLocallyTo(player);
@@ -231,6 +255,7 @@ public class PickupItem : Interactable
     protected virtual void ServerDrop(Vector3 velocity)
     {
         ServerSetShelfSection(null);
+        ServerSetStationSlot(null);
         isLockedInPlace.Value = false;
         holderClientId.Value = NoHolder;
         DetachLocally();
@@ -246,6 +271,7 @@ public class PickupItem : Interactable
     protected virtual void ServerPlaceAtRpc(Vector3 position, Quaternion rotation)
     {
         ServerSetShelfSection(null);
+        ServerSetStationSlot(null);
         isLockedInPlace.Value = false;
         transform.SetPositionAndRotation(position, rotation);
 

@@ -43,6 +43,7 @@ public class FPSPlayerController : NetworkBehaviour
 
     private Interactable currentInteractable;
     private ShelfSection currentShelfSection;
+    private StationIngredientSlot currentStationSlot;
     private PickupItem currentlyHeldItem;
     private readonly ShelfPlacementPreview shelfPreview = new();
     private bool isRestrictedAction;
@@ -130,6 +131,7 @@ public class FPSPlayerController : NetworkBehaviour
     {
         shelfPreview.Dispose();
         currentShelfSection = null;
+        currentStationSlot = null;
         SetRestrictedAction(false);
 
         if (IsOwner)
@@ -183,6 +185,7 @@ public class FPSPlayerController : NetworkBehaviour
             moveInput = Vector2.zero;
             pendingYaw = 0f;
             currentShelfSection = null;
+            currentStationSlot = null;
             shelfPreview.Hide();
             SetRestrictedAction(false);
             ClearCurrentInteractable();
@@ -304,6 +307,7 @@ public class FPSPlayerController : NetworkBehaviour
             moveInput = Vector2.zero;
             pendingYaw = 0f;
             currentShelfSection = null;
+            currentStationSlot = null;
             shelfPreview.Hide();
             SetRestrictedAction(false);
             ClearCurrentInteractable();
@@ -344,6 +348,7 @@ public class FPSPlayerController : NetworkBehaviour
     {
         shelfPreview.Hide();
         currentShelfSection = null;
+        currentStationSlot = null;
         SetRestrictedAction(false);
 
         if (IsOwner)
@@ -365,6 +370,7 @@ public class FPSPlayerController : NetworkBehaviour
         if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore))
         {
             currentShelfSection = ResolveShelfSection(hit.collider);
+            currentStationSlot = ResolveStationSlot(hit.collider);
 
             if (HasHeldItem && currentShelfSection != null)
             {
@@ -386,6 +392,19 @@ public class FPSPlayerController : NetworkBehaviour
                     }
                 }
                 else if (currentShelfSection.TryGetNextSlotPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
+                {
+                    SetRestrictedAction(false);
+                    shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
+                }
+                else
+                {
+                    shelfPreview.Hide();
+                    SetRestrictedAction(true);
+                }
+            }
+            else if (HasHeldItem && currentStationSlot != null)
+            {
+                if (currentStationSlot.TryGetInstallPreviewPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
                 {
                     SetRestrictedAction(false);
                     shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
@@ -425,6 +444,7 @@ public class FPSPlayerController : NetworkBehaviour
         }
 
         currentShelfSection = null;
+        currentStationSlot = null;
         shelfPreview.Hide();
         SetRestrictedAction(false);
         ClearCurrentInteractable();
@@ -451,6 +471,22 @@ public class FPSPlayerController : NetworkBehaviour
         PickupItem hitItem = hitCollider.GetComponentInParent<PickupItem>();
         if (hitItem != null && hitItem.IsSpawned)
             return ShelfSection.FindSectionContaining(hitItem);
+
+        return null;
+    }
+
+    private static StationIngredientSlot ResolveStationSlot(Collider hitCollider)
+    {
+        if (hitCollider == null)
+            return null;
+
+        StationIngredientSlot directSlot = hitCollider.GetComponentInParent<StationIngredientSlot>();
+        if (directSlot != null)
+            return directSlot;
+
+        PickupItem hitItem = hitCollider.GetComponentInParent<PickupItem>();
+        if (hitItem != null && hitItem.IsSpawned)
+            return StationIngredientSlot.FindSlotContaining(hitItem);
 
         return null;
     }
@@ -514,6 +550,18 @@ public class FPSPlayerController : NetworkBehaviour
                     return;
                 }
 
+                // Station restock slot
+                StationIngredientSlot targetSlot = hasHit ? ResolveStationSlot(hit.collider) : null;
+                if (targetSlot != null)
+                {
+                    if (targetSlot.CanAcceptItem(currentlyHeldItem))
+                    {
+                        targetSlot.RequestInstallHeldItem(this);
+                        shelfPreview.Hide();
+                    }
+                    return;
+                }
+
                 // If aiming at a TrashCan while holding an item, recycle if eligible or cancel.
                 TrashCan targetTrash = hasHit ? hit.collider.GetComponentInParent<TrashCan>() : null;
                 if (targetTrash != null)
@@ -545,6 +593,18 @@ public class FPSPlayerController : NetworkBehaviour
                     dropPosition = playerCamera.transform.position + playerCamera.transform.forward * (interactRange * 0.7f);
                 }
                 currentlyHeldItem.RequestPlace(dropPosition, dropRotation);
+                return;
+            }
+
+            if (currentInteractable is PickupItem && currentInteractable.CanInteract(this))
+            {
+                currentInteractable.Interact(this);
+                return;
+            }
+
+            if (currentStationSlot != null && currentStationSlot.HasInstalledContainer)
+            {
+                currentStationSlot.RequestRemoveInstalledItem(this);
                 return;
             }
 

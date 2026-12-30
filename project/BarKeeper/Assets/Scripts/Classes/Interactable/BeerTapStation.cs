@@ -7,6 +7,9 @@ public class BeerTapStation : Station
     [Header("Beer Tap Setup")]
     [SerializeField] private Transform tapNozzlePoint;
 
+    [Header("Restock Slot")]
+    [SerializeField] private StationIngredientSlot beerKegSlot;
+
     [Header("Minigame Tuning")]
     [SerializeField] private float mouseSensitivity = 0.15f;
     [SerializeField] private float pourRateMlPerSecond = 40f;
@@ -24,6 +27,51 @@ public class BeerTapStation : Station
 
     public bool HasGlass => currentGlass != null;
     public DrinkContainer CurrentGlass => currentGlass;
+
+    public StationIngredientSlot BeerKegSlot => beerKegSlot;
+    public IngredientContainer InstalledKeg => beerKegSlot != null ? beerKegSlot.InstalledContainer : null;
+    public bool HasInstalledKeg => beerKegSlot != null && beerKegSlot.HasInstalledContainer;
+    public bool HasBeerAvailable => beerKegSlot != null && beerKegSlot.HasAvailableIngredient;
+    public bool NeedsKegReplacement => beerKegSlot != null && beerKegSlot.NeedsReplacement;
+
+    protected override void Awake()
+    {
+        base.Awake();
+
+        if (beerKegSlot == null)
+            beerKegSlot = GetComponentInChildren<StationIngredientSlot>();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        if (beerKegSlot != null)
+            beerKegSlot.InstalledContainerChanged += HandleKegSlotChanged;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        if (beerKegSlot != null)
+            beerKegSlot.InstalledContainerChanged -= HandleKegSlotChanged;
+
+        base.OnNetworkDespawn();
+    }
+
+    private void HandleKegSlotChanged(StationIngredientSlot slot, IngredientContainer container)
+    {
+        if (container != null)
+        {
+            Debug.Log(
+                $"[BeerTapStation] Recognized installed keg: '{container.ObjectName}' " +
+                $"({container.RemainingAmount:0.##}/{container.MaxAmount:0.##})",
+                this);
+        }
+        else
+        {
+            Debug.Log("[BeerTapStation] Keg removed. Slot ready for replacement.", this);
+        }
+    }
 
     protected override bool MeetsStationRequirements(FPSPlayerController player)
     {
