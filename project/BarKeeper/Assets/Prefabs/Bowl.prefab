@@ -272,15 +272,15 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   objectName: Bowl
   weight: 0
-  maxCapacityMl: 150
+  maxCapacityMl: 100
   glassType: 3
   emptySpawnPoint: {fileID: 0}
   containerRenderer: {fileID: 0}
   cleanMaterial: {fileID: 0}
   dirtyMaterial: {fileID: 0}
-  maxPeanutsGrams: 150
+  maxPeanutsGrams: 100
   debugPeanutAmountGrams: 0
-  debugMaxPeanutsGrams: 150
+  debugMaxPeanutsGrams: 100
   debugFillRatio: 0
   debugIsDirty: 0
   debugIsBeingConsumed: 0
