@@ -42,9 +42,7 @@ public class FPSPlayerController : NetworkBehaviour
     private bool gameplayInputEnabled = true;
 
     private Interactable currentInteractable;
-    private ShelfSection currentShelfSection;
-    private StationIngredientSlot currentStationSlot;
-    private PeanutsStation currentPeanutsStation;
+    private IPlacementTarget currentPlacementTarget;
     private PickupItem currentlyHeldItem;
     private readonly ShelfPlacementPreview shelfPreview = new();
     private bool isRestrictedAction;
@@ -131,8 +129,7 @@ public class FPSPlayerController : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         shelfPreview.Dispose();
-        currentShelfSection = null;
-        currentStationSlot = null;
+        currentPlacementTarget = null;
         SetRestrictedAction(false);
 
         if (IsOwner)
@@ -185,8 +182,7 @@ public class FPSPlayerController : NetworkBehaviour
         {
             moveInput = Vector2.zero;
             pendingYaw = 0f;
-            currentShelfSection = null;
-            currentStationSlot = null;
+            currentPlacementTarget = null;
             shelfPreview.Hide();
             SetRestrictedAction(false);
             ClearCurrentInteractable();
@@ -307,8 +303,7 @@ public class FPSPlayerController : NetworkBehaviour
         {
             moveInput = Vector2.zero;
             pendingYaw = 0f;
-            currentShelfSection = null;
-            currentStationSlot = null;
+            currentPlacementTarget = null;
             shelfPreview.Hide();
             SetRestrictedAction(false);
             ClearCurrentInteractable();
@@ -348,9 +343,7 @@ public class FPSPlayerController : NetworkBehaviour
     private void OnDisable()
     {
         shelfPreview.Hide();
-        currentShelfSection = null;
-        currentStationSlot = null;
-        currentPeanutsStation = null;
+        currentPlacementTarget = null;
         SetRestrictedAction(false);
 
         if (IsOwner)
@@ -371,59 +364,18 @@ public class FPSPlayerController : NetworkBehaviour
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
         if (Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore))
         {
-            currentShelfSection = ResolveShelfSection(hit.collider);
-            currentStationSlot = ResolveStationSlot(hit.collider);
-            currentPeanutsStation = ResolvePeanutsStation(hit.collider);
+            currentPlacementTarget = PlacementUtility.ResolveTarget(hit.collider);
 
-            if (HasHeldItem && currentShelfSection != null)
+            if (HasHeldItem && currentPlacementTarget != null)
             {
-                if (currentlyHeldItem is Package heldPackage)
-                {
-                    if (currentShelfSection.TryGetUnpackPreviewPose(
-                        heldPackage,
-                        out GameObject itemPrefab,
-                        out Vector3 ghostPos,
-                        out Quaternion ghostRot))
-                    {
-                        SetRestrictedAction(false);
-                        shelfPreview.Show(itemPrefab, ghostPos, ghostRot);
-                    }
-                    else
-                    {
-                        shelfPreview.Hide();
-                        SetRestrictedAction(true);
-                    }
-                }
-                else if (currentShelfSection.TryGetNextSlotPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
+                if (currentPlacementTarget.TryGetPreview(
+                    currentlyHeldItem,
+                    out GameObject previewSource,
+                    out Vector3 ghostPos,
+                    out Quaternion ghostRot))
                 {
                     SetRestrictedAction(false);
-                    shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
-                }
-                else
-                {
-                    shelfPreview.Hide();
-                    SetRestrictedAction(true);
-                }
-            }
-            else if (HasHeldItem && currentStationSlot != null)
-            {
-                if (currentStationSlot.TryGetInstallPreviewPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
-                {
-                    SetRestrictedAction(false);
-                    shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
-                }
-                else
-                {
-                    shelfPreview.Hide();
-                    SetRestrictedAction(true);
-                }
-            }
-            else if (HasHeldItem && currentPeanutsStation != null)
-            {
-                if (currentPeanutsStation.TryGetBowlPlacementPose(currentlyHeldItem, out Vector3 ghostPos, out Quaternion ghostRot))
-                {
-                    SetRestrictedAction(false);
-                    shelfPreview.Show(currentlyHeldItem, ghostPos, ghostRot);
+                    shelfPreview.Show(previewSource, ghostPos, ghostRot);
                 }
                 else
                 {
@@ -459,9 +411,7 @@ public class FPSPlayerController : NetworkBehaviour
             return;
         }
 
-        currentShelfSection = null;
-        currentStationSlot = null;
-        currentPeanutsStation = null;
+        currentPlacementTarget = null;
         shelfPreview.Hide();
         SetRestrictedAction(false);
         ClearCurrentInteractable();
@@ -474,54 +424,6 @@ public class FPSPlayerController : NetworkBehaviour
 
         isRestrictedAction = restricted;
         RestrictedActionChanged?.Invoke(restricted);
-    }
-
-    private static ShelfSection ResolveShelfSection(Collider hitCollider)
-    {
-        if (hitCollider == null)
-            return null;
-
-        ShelfSection directSection = hitCollider.GetComponentInParent<ShelfSection>();
-        if (directSection != null)
-            return directSection;
-
-        PickupItem hitItem = hitCollider.GetComponentInParent<PickupItem>();
-        if (hitItem != null && hitItem.IsSpawned)
-            return ShelfSection.FindSectionContaining(hitItem);
-
-        return null;
-    }
-
-    private static StationIngredientSlot ResolveStationSlot(Collider hitCollider)
-    {
-        if (hitCollider == null)
-            return null;
-
-        StationIngredientSlot directSlot = hitCollider.GetComponentInParent<StationIngredientSlot>();
-        if (directSlot != null)
-            return directSlot;
-
-        PickupItem hitItem = hitCollider.GetComponentInParent<PickupItem>();
-        if (hitItem != null && hitItem.IsSpawned)
-            return StationIngredientSlot.FindSlotContaining(hitItem);
-
-        return null;
-    }
-
-    private static PeanutsStation ResolvePeanutsStation(Collider hitCollider)
-    {
-        if (hitCollider == null)
-            return null;
-
-        PeanutsStation direct = hitCollider.GetComponentInParent<PeanutsStation>();
-        if (direct != null)
-            return direct;
-
-        NetworkObject netObj = hitCollider.GetComponentInParent<NetworkObject>();
-        if (netObj != null)
-            return netObj.GetComponentInChildren<PeanutsStation>();
-
-        return hitCollider.GetComponentInChildren<PeanutsStation>();
     }
 
     private void HandleInteractionInput()
@@ -555,11 +457,11 @@ public class FPSPlayerController : NetworkBehaviour
             GameInputManager.Instance.Actions.Shelf.AdvanceOrder.WasPressedThisFrame() &&
             HasHeldItem &&
             currentlyHeldItem is Package heldPackage &&
-            currentShelfSection != null)
+            currentPlacementTarget is ShelfSection aimedShelf)
         {
-            if (currentShelfSection.CanUnpackPackage(heldPackage))
+            if (aimedShelf.CanUnpackPackage(heldPackage))
             {
-                currentShelfSection.RequestUnpackOne(this);
+                aimedShelf.RequestUnpackOne(this);
             }
             return;
         }
@@ -571,37 +473,12 @@ public class FPSPlayerController : NetworkBehaviour
                 Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
                 bool hasHit = Physics.Raycast(ray, out RaycastHit hit, interactRange, interactableLayer, QueryTriggerInteraction.Ignore);
 
-                // If aiming at a shelf section (or an item already on it), store singular item if allowed or cancel.
-                ShelfSection targetShelf = hasHit ? ResolveShelfSection(hit.collider) : null;
-                if (targetShelf != null)
+                IPlacementTarget target = hasHit ? PlacementUtility.ResolveTarget(hit.collider) : null;
+                if (target != null)
                 {
-                    if (currentlyHeldItem is not Package && targetShelf.CanAcceptItem(currentlyHeldItem))
+                    if (target.CanAcceptHeldItem(currentlyHeldItem))
                     {
-                        targetShelf.RequestStoreHeldItem(this);
-                        shelfPreview.Hide();
-                    }
-                    return;
-                }
-
-                // Station restock slot
-                StationIngredientSlot targetSlot = hasHit ? ResolveStationSlot(hit.collider) : null;
-                if (targetSlot != null)
-                {
-                    if (targetSlot.CanAcceptItem(currentlyHeldItem))
-                    {
-                        targetSlot.RequestInstallHeldItem(this);
-                        shelfPreview.Hide();
-                    }
-                    return;
-                }
-
-                // Peanuts station bowl placement
-                PeanutsStation targetPeanuts = hasHit ? ResolvePeanutsStation(hit.collider) : null;
-                if (targetPeanuts != null)
-                {
-                    if (targetPeanuts.CanAcceptBowl(currentlyHeldItem))
-                    {
-                        targetPeanuts.RequestPlaceBowl(this);
+                        target.RequestPlaceHeldItem(this);
                         shelfPreview.Hide();
                     }
                     return;
@@ -647,9 +524,9 @@ public class FPSPlayerController : NetworkBehaviour
                 return;
             }
 
-            if (currentStationSlot != null && currentStationSlot.HasInstalledContainer)
+            if (currentPlacementTarget is StationIngredientSlot aimedSlot && aimedSlot.HasInstalledContainer)
             {
-                currentStationSlot.RequestRemoveInstalledItem(this);
+                aimedSlot.RequestRemoveInstalledItem(this);
                 return;
             }
 
@@ -659,9 +536,9 @@ public class FPSPlayerController : NetworkBehaviour
                 return;
             }
 
-            if (currentShelfSection != null && !currentShelfSection.IsEmpty)
+            if (currentPlacementTarget is ShelfSection takeShelf && !takeShelf.IsEmpty)
             {
-                currentShelfSection.RequestTakeItem(this);
+                takeShelf.RequestTakeItem(this);
             }
         }
     }

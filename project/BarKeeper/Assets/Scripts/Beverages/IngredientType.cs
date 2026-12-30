@@ -29,7 +29,8 @@ public enum IngredientType
 public enum IngredientUnit
 {
     Milliliters,
-    Units
+    Units,
+    Grams
 }
 
 /// <summary>

@@ -2,8 +2,10 @@ using System;
 using Unity.Netcode;
 using UnityEngine;
 
-public class PeanutsStation : Interactable
+public class PeanutsStation : Interactable, IPlacementTarget
 {
+    private const float Epsilon = 0.001f;
+
     [Header("Dispenser Setup")]
     [SerializeField] private Transform bowlRestPoint;
     [Min(0.05f)]
@@ -11,12 +13,127 @@ public class PeanutsStation : Interactable
     [Min(1f)]
     [SerializeField] private float dispenseAmountGrams = 100f;
 
+    [Header("Peanut Storage")]
+    [SerializeField] private StationIngredientSlot peanutSupplySlot;
+    [SerializeField] private ProductDefinition peanutSackProduct;
+    [Min(1f)]
+    [SerializeField] private float capacityMultiplier = 1.25f;
+    [Min(1f)]
+    [SerializeField] private float fallbackMaxStoredGrams = 1250f;
+
+    [Header("Live Readouts (Inspector Debug)")]
+    [SerializeField] private float debugStoredPeanutsGrams;
+    [SerializeField] private float debugMaxStoredPeanutsGrams;
+    [SerializeField] private float debugInstalledSackRemainingGrams;
+
+    private readonly NetworkVariable<float> storedPeanutsGrams = new(
+        0f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    private readonly NetworkVariable<float> maxStoredPeanutsGrams = new(
+        0f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
     public Transform BowlRestPoint => bowlRestPoint;
     public float DispenseAmountGrams => dispenseAmountGrams;
 
+    public StationIngredientSlot PeanutSupplySlot => peanutSupplySlot;
+    public IngredientContainer InstalledSack => peanutSupplySlot != null ? peanutSupplySlot.InstalledContainer : null;
+    public bool HasInstalledSack => peanutSupplySlot != null && peanutSupplySlot.HasInstalledContainer;
+    public bool NeedsSackRemoval => peanutSupplySlot != null && peanutSupplySlot.NeedsReplacement;
+
+    public float StoredPeanutsGrams => storedPeanutsGrams.Value;
+    public float MaxStoredPeanutsGrams => maxStoredPeanutsGrams.Value;
+    public float FillRatio => maxStoredPeanutsGrams.Value > 0f
+        ? Mathf.Clamp01(storedPeanutsGrams.Value / maxStoredPeanutsGrams.Value)
+        : 0f;
+    public bool HasEnoughPeanutsToDispense => storedPeanutsGrams.Value + Epsilon >= dispenseAmountGrams;
+
     public event Action<PeanutsStation, PeanutBowl, float> PeanutsDispensed;
+    public event Action<PeanutsStation, float, float> StoredPeanutsChanged;
+
+    // Lifecycle
+
+    protected override void Awake()
+    {
+        base.Awake();
+        ResolveSupplySlot();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+
+        ResolveSupplySlot();
+
+        if (IsServer)
+        {
+            maxStoredPeanutsGrams.Value = ResolveConfiguredMaxCapacity();
+            storedPeanutsGrams.Value = Mathf.Clamp(storedPeanutsGrams.Value, 0f, maxStoredPeanutsGrams.Value);
+        }
+
+        storedPeanutsGrams.OnValueChanged += HandleStoredPeanutsChanged;
+        maxStoredPeanutsGrams.OnValueChanged += HandleMaxStoredPeanutsChanged;
+
+        if (peanutSupplySlot != null)
+            peanutSupplySlot.InstalledContainerChanged += HandleSupplySlotChanged;
+
+        if (IsServer)
+            ServerTransferFromInstalledSack();
+
+        UpdateDebugReadouts();
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        storedPeanutsGrams.OnValueChanged -= HandleStoredPeanutsChanged;
+        maxStoredPeanutsGrams.OnValueChanged -= HandleMaxStoredPeanutsChanged;
+
+        if (peanutSupplySlot != null)
+            peanutSupplySlot.InstalledContainerChanged -= HandleSupplySlotChanged;
+
+        base.OnNetworkDespawn();
+    }
+
+    private void ResolveSupplySlot()
+    {
+        if (peanutSupplySlot != null)
+            return;
+
+        peanutSupplySlot = GetComponentInChildren<StationIngredientSlot>();
+
+        // Button may be a child of the machine root while the top slot is a sibling
+        if (peanutSupplySlot == null && NetworkObject != null)
+            peanutSupplySlot = NetworkObject.GetComponentInChildren<StationIngredientSlot>();
+    }
+
+    private float ResolveConfiguredMaxCapacity()
+    {
+        ProductDefinition sackDef = peanutSackProduct;
+        if (sackDef == null && peanutSupplySlot != null)
+            sackDef = peanutSupplySlot.RequiredProduct;
+
+        if (sackDef != null && sackDef.InitialContentAmount > 0f)
+            return Mathf.Round(sackDef.InitialContentAmount * capacityMultiplier * 100f) / 100f;
+
+        return Mathf.Max(1f, fallbackMaxStoredGrams);
+    }
 
     // Bowl Placement
+
+    public bool CanAcceptHeldItem(PickupItem item) => CanAcceptBowl(item);
+
+    public bool TryGetPreview(PickupItem item, out GameObject previewSource, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        previewSource = item != null ? item.gameObject : null;
+        return TryGetBowlPlacementPose(item, out worldPos, out worldRot);
+    }
+
+    public void RequestPlaceHeldItem(FPSPlayerController player) => RequestPlaceBowl(player);
 
     public bool CanAcceptBowl(PickupItem item)
     {
@@ -37,7 +154,7 @@ public class PeanutsStation : Interactable
         if (!CanAcceptBowl(item))
             return false;
 
-        float bottomOffset = GetBottomOffset(item);
+        float bottomOffset = PlacementUtility.GetBottomOffset(item);
         worldPos = bowlRestPoint.position + bowlRestPoint.up * bottomOffset;
         worldRot = bowlRestPoint.rotation;
         return true;
@@ -84,33 +201,6 @@ public class PeanutsStation : Interactable
         bowl.ServerPlaceAt(placePos, placeRot, makeKinematic: true);
     }
 
-    private static float GetBottomOffset(PickupItem item)
-    {
-        if (item == null)
-            return 0f;
-
-        MeshFilter[] filters = item.GetComponentsInChildren<MeshFilter>();
-        float minLocalY = float.MaxValue;
-
-        for (int i = 0; i < filters.Length; i++)
-        {
-            MeshFilter mf = filters[i];
-            if (mf == null || mf.sharedMesh == null)
-                continue;
-
-            Bounds b = mf.sharedMesh.bounds;
-            Vector3 minInItem = item.transform.InverseTransformPoint(
-                mf.transform.TransformPoint(new Vector3(0f, b.min.y, 0f)));
-            minLocalY = Mathf.Min(minLocalY, minInItem.y);
-        }
-
-        if (minLocalY < float.MaxValue)
-            return Mathf.Max(0f, -minLocalY * Mathf.Abs(item.transform.lossyScale.y));
-
-        Renderer r = item.GetComponentInChildren<Renderer>();
-        return r != null ? Mathf.Max(0f, r.bounds.extents.y) : 0f;
-    }
-
     // Interaction
 
     public override bool CanInteract(FPSPlayerController player)
@@ -126,7 +216,7 @@ public class PeanutsStation : Interactable
         RequestDispenseRpc(player.NetworkObjectId);
     }
 
-    // Server Dispense
+    // Server Dispense & Refill
 
     [Rpc(SendTo.Server)]
     private void RequestDispenseRpc(ulong playerNetworkObjectId, RpcParams rpcParams = default)
@@ -164,16 +254,77 @@ public class PeanutsStation : Interactable
             return;
         }
 
-        float addedGrams = bowl.ServerAddPeanuts(dispenseAmountGrams);
+        // Top up from any sack sitting on the machine before checking stock
+        ServerTransferFromInstalledSack();
+
+        float requiredGrams = Mathf.Min(dispenseAmountGrams, bowl.RemainingCapacityGrams);
+        if (requiredGrams <= Epsilon)
+            return;
+
+        if (storedPeanutsGrams.Value + Epsilon < requiredGrams)
+        {
+            Debug.Log(
+                $"[PeanutsStation] Not enough peanuts in machine " +
+                $"({storedPeanutsGrams.Value:0.##}g / {requiredGrams:0.##}g needed).",
+                this);
+            return;
+        }
+
+        float addedGrams = bowl.ServerAddPeanuts(requiredGrams);
         if (addedGrams <= 0f)
             return;
 
+        float nextStored = storedPeanutsGrams.Value - addedGrams;
+        storedPeanutsGrams.Value = nextStored <= Epsilon ? 0f : nextStored;
+
+        // Immediately pull any remaining peanuts from a sack still on top
+        ServerTransferFromInstalledSack();
+
         Debug.Log(
-            $"[PeanutsStation] Dispensed {addedGrams:0.##}g peanuts into '{bowl.ObjectName}' " +
-            $"({bowl.PeanutAmountGrams:0.##}/{bowl.MaxPeanutsGrams:0.##}g).",
+            $"[PeanutsStation] Dispensed {addedGrams:0.##}g peanuts into '{bowl.ObjectName}' | " +
+            $"Machine stock: {storedPeanutsGrams.Value:0.##}/{maxStoredPeanutsGrams.Value:0.##}g",
             this);
 
         PeanutsDispensed?.Invoke(this, bowl, addedGrams);
+    }
+
+    private void ServerTransferFromInstalledSack()
+    {
+        if (!IsServer || !IsSpawned || peanutSupplySlot == null)
+            return;
+
+        IngredientContainer sack = peanutSupplySlot.InstalledContainer;
+        if (sack == null || sack.IsEmpty || sack.IngredientType != IngredientType.Peanuts)
+            return;
+
+        // Match machine capacity to 125% of the sack size
+        if (sack.MaxAmount > 0f)
+        {
+            float targetMax = Mathf.Round(sack.MaxAmount * capacityMultiplier * 100f) / 100f;
+            if (!Mathf.Approximately(maxStoredPeanutsGrams.Value, targetMax))
+                maxStoredPeanutsGrams.Value = targetMax;
+        }
+
+        float spaceAvailable = Mathf.Max(0f, maxStoredPeanutsGrams.Value - storedPeanutsGrams.Value);
+        if (spaceAvailable <= Epsilon)
+            return;
+
+        float transferred = sack.ServerConsume(spaceAvailable);
+        if (transferred <= 0f)
+            return;
+
+        storedPeanutsGrams.Value = Mathf.Clamp(
+            storedPeanutsGrams.Value + transferred,
+            0f,
+            maxStoredPeanutsGrams.Value);
+
+        UpdateDebugReadouts();
+
+        Debug.Log(
+            $"[PeanutsStation] Refilled +{transferred:0.##}g from '{sack.ObjectName}' | " +
+            $"Machine: {storedPeanutsGrams.Value:0.##}/{maxStoredPeanutsGrams.Value:0.##}g | " +
+            $"Sack left: {sack.RemainingAmount:0.##}g",
+            this);
     }
 
     private PeanutBowl FindBowlOnRestPoint()
@@ -200,6 +351,34 @@ public class PeanutsStation : Interactable
         }
 
         return closestBowl;
+    }
+
+    // Sync Callbacks
+
+    private void HandleSupplySlotChanged(StationIngredientSlot slot, IngredientContainer container)
+    {
+        if (IsServer && container != null)
+            ServerTransferFromInstalledSack();
+
+        UpdateDebugReadouts();
+    }
+
+    private void HandleStoredPeanutsChanged(float previous, float current)
+    {
+        UpdateDebugReadouts();
+        StoredPeanutsChanged?.Invoke(this, previous, current);
+    }
+
+    private void HandleMaxStoredPeanutsChanged(float previous, float current)
+    {
+        UpdateDebugReadouts();
+    }
+
+    private void UpdateDebugReadouts()
+    {
+        debugStoredPeanutsGrams = storedPeanutsGrams.Value;
+        debugMaxStoredPeanutsGrams = maxStoredPeanutsGrams.Value;
+        debugInstalledSackRemainingGrams = InstalledSack != null ? InstalledSack.RemainingAmount : 0f;
     }
 
     // Gizmos

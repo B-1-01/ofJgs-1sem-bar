@@ -12,7 +12,7 @@ using UnityEngine;
 /// one by one from a held Package, rejects partially used containers, and unlocks when empty.
 /// </summary>
 [RequireComponent(typeof(BoxCollider))]
-public class ShelfSection : NetworkBehaviour
+public class ShelfSection : NetworkBehaviour, IPlacementTarget
 {
     private const float MinFootprintDimension = 0.02f;
 
@@ -231,6 +231,19 @@ public class ShelfSection : NetworkBehaviour
         int currentMax = activeCapacity.Value > 0 ? activeCapacity.Value : capacityForProduct;
         return StoredCount < currentMax;
     }
+
+    public bool CanAcceptHeldItem(PickupItem item) => item is not Package && CanAcceptItem(item);
+
+    public bool TryGetPreview(PickupItem item, out GameObject previewSource, out Vector3 worldPos, out Quaternion worldRot)
+    {
+        if (item is Package package)
+            return TryGetUnpackPreviewPose(package, out previewSource, out worldPos, out worldRot);
+
+        previewSource = item != null ? item.gameObject : null;
+        return TryGetNextSlotPose(item, out worldPos, out worldRot);
+    }
+
+    public void RequestPlaceHeldItem(FPSPlayerController player) => RequestStoreHeldItem(player);
 
     /// <summary>
     /// Checks whether this section can currently accept the given singular PickupItem.
