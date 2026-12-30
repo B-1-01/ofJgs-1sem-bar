@@ -489,6 +489,7 @@ MonoBehaviour:
   allRecipes:
   - {fileID: 11400000, guid: 211bb6f1d955701479f55c4f249955e1, type: 2}
   - {fileID: 11400000, guid: b608c62415cf63840a96fbcd01358455, type: 2}
+  - {fileID: 11400000, guid: e879233aa3ccce04fb36aa29f044ae9c, type: 2}
   availableRecipes:
   - {fileID: 11400000, guid: 211bb6f1d955701479f55c4f249955e1, type: 2}
   unlockedIngredients: 02000000030000000400000005000000060000000a000000
@@ -513,6 +514,8 @@ MonoBehaviour:
   - ingredient: 9
     unit: 0
   - ingredient: 10
+    unit: 0
+  - ingredient: 11
     unit: 0
 --- !u!4 &93273736
 Transform:
@@ -1480,7 +1483,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -1488,7 +1491,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -7812,7 +7815,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -7820,7 +7823,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -9568,7 +9571,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -9576,7 +9579,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -11202,7 +11205,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -11210,7 +11213,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl
@@ -13771,7 +13774,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassType
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassSizeMl
@@ -13779,7 +13782,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: glassIdentity
-      value: 5
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 2633771453489803038, guid: cf4e122737ed6f14c95648aa728896c1, type: 3}
       propertyPath: maxCapacityMl

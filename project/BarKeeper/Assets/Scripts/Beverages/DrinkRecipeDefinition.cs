@@ -8,7 +8,8 @@ using UnityEngine;
 public enum PreparationStation
 {
     BeerTap,
-    Cocktails
+    Cocktails,
+    Peanuts
 }
 
 /// <summary>
@@ -18,7 +19,8 @@ public enum PreparationMethod
 {
     DirectPour,
     Shaker,
-    TapPour
+    TapPour,
+    Dispense
 }
 
 /// <summary>
