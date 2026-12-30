@@ -129,7 +129,7 @@ public class CocktailPrepStation : Station
         foreach (var hit in hits)
         {
             DrinkContainer glass = hit.GetComponentInParent<DrinkContainer>();
-            if (glass != null && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
+            if (glass != null && glass.GlassType != GlassType.Bowl && glass.IsSpawned && !glass.IsHeld && !glass.IsBeingConsumed)
             {
                 currentGlass = glass;
                 if (IsServer)
