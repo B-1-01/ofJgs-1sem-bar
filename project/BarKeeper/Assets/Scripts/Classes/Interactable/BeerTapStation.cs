@@ -23,6 +23,8 @@ public class BeerTapStation : Station, IPlacementTarget
     );
 
     private DrinkContainer currentGlass;
+    private DrinkContainer serverLockedGlass;
+    private IngredientContainer serverLockedKeg;
     private float currentHeightRatio = 0f;
 
     public bool HasGlass => currentGlass != null;
@@ -185,6 +187,36 @@ public class BeerTapStation : Station, IPlacementTarget
                 ? new NetworkObjectReference(glass.NetworkObject)
                 : default;
         }
+    }
+
+    protected override void OnServerStationEntered(ulong userClientId)
+    {
+        base.OnServerStationEntered(userClientId);
+
+        serverLockedGlass = currentGlass;
+        if (serverLockedGlass != null)
+            serverLockedGlass.ServerSetStationLocked(true);
+
+        serverLockedKeg = InstalledKeg;
+        if (serverLockedKeg != null)
+            serverLockedKeg.ServerSetStationLocked(true);
+    }
+
+    protected override void OnServerStationExited(ulong previousUserClientId)
+    {
+        if (serverLockedGlass != null)
+        {
+            serverLockedGlass.ServerSetStationLocked(false);
+            serverLockedGlass = null;
+        }
+
+        if (serverLockedKeg != null)
+        {
+            serverLockedKeg.ServerSetStationLocked(false);
+            serverLockedKeg = null;
+        }
+
+        base.OnServerStationExited(previousUserClientId);
     }
 
     protected override void OnMinigameStarted()

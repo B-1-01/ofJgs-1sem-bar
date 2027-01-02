@@ -27,6 +27,13 @@ public class PickupItem : Interactable
         NetworkVariableWritePermission.Server
     );
 
+    // Bloqueia o item de ser retiraod por um jogador enquanto a estação está a ser usada por outro jogador.
+    private readonly NetworkVariable<bool> isStationLocked = new(
+        false,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
     private Rigidbody rb;
     private Collider[] itemColliders;
     private NetworkTransform netTransform;
@@ -35,6 +42,7 @@ public class PickupItem : Interactable
     public bool IsHeld => holderClientId.Value != NoHolder;
     public bool IsHeldBy(ulong clientId) => holderClientId.Value == clientId;
     public bool IsLockedInPlace => isLockedInPlace.Value;
+    public bool IsStationLocked => isStationLocked.Value;
     public ShelfSection CurrentShelfSection { get; private set; }
     public StationIngredientSlot CurrentStationSlot { get; private set; }
     public CocktailIngredientRack CurrentIngredientRack { get; private set; }
@@ -58,12 +66,29 @@ public class PickupItem : Interactable
         base.OnNetworkSpawn();
         holderClientId.OnValueChanged += OnHolderChanged;
         isLockedInPlace.OnValueChanged += OnLockedInPlaceChanged;
+        isStationLocked.OnValueChanged += OnStationLockedChanged;
+
+        if (IsHeld)
+        {
+            FPSPlayerController existingHolder = FindPlayerController(holderClientId.Value);
+            if (existingHolder != null)
+                AttachLocallyTo(existingHolder);
+        }
+
         UpdatePhysicalState();
 
         if (IsServer)
         {
             NetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
         }
+    }
+
+    public void ServerSetStationLocked(bool locked)
+    {
+        if (!IsServer || !IsSpawned)
+            return;
+
+        isStationLocked.Value = locked;
     }
 
     /// <summary>
@@ -142,6 +167,7 @@ public class PickupItem : Interactable
         base.OnNetworkDespawn();
         holderClientId.OnValueChanged -= OnHolderChanged;
         isLockedInPlace.OnValueChanged -= OnLockedInPlaceChanged;
+        isStationLocked.OnValueChanged -= OnStationLockedChanged;
 
         if (IsServer && NetworkManager != null)
         {
@@ -161,10 +187,18 @@ public class PickupItem : Interactable
 
     private void LateUpdate()
     {
-        if (IsHeld && currentHolder != null)
+        if (IsHeld && currentHolder == null)
+        {
+            FPSPlayerController resolved = FindPlayerController(holderClientId.Value);
+            if (resolved != null)
+                AttachLocallyTo(resolved);
+        }
+
+        if (currentHolder != null)
         {
             Transform targetHold = currentHolder.HeldPosition;
-            if (targetHold != null) transform.SetPositionAndRotation(targetHold.position, targetHold.rotation);
+            if (targetHold != null)
+                transform.SetPositionAndRotation(targetHold.position, targetHold.rotation);
         }
     }
 
@@ -174,15 +208,23 @@ public class PickupItem : Interactable
         if (!currentHolder.IsSpawned || currentHolder.OwnerClientId != holderClientId.Value) ServerDrop(Vector3.zero);
     }
 
+    public override void OnFocusEnter()
+    {
+        if (IsStationLocked)
+            return;
+
+        base.OnFocusEnter();
+    }
+
     /// <summary>Não permite focar/interagir se o objeto já estiver a ser segurado por alguém.</summary>
     public override bool CanInteract(FPSPlayerController player)
     {
-        return IsSpawned && !IsHeld && !player.HasHeldItem && CanBePickedUp;
+        return IsSpawned && !IsHeld && !IsStationLocked && !player.HasHeldItem && CanBePickedUp;
     }
 
     public override void Interact(FPSPlayerController player)
     {
-        if (!IsSpawned || IsHeld ||
+        if (!IsSpawned || IsHeld || IsStationLocked ||
             player.HasHeldItem || !CanBePickedUp)
             return;
 
@@ -197,25 +239,51 @@ public class PickupItem : Interactable
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
 
-        if (IsHeld || !CanBePickedUp)
+        if (IsHeld || IsStationLocked || !CanBePickedUp)
+        {
+            RejectPickupPredictionClientRpc(senderId);
             return;
+        }
 
         if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(playerNetworkObjectId, out var netObj))
+        {
+            RejectPickupPredictionClientRpc(senderId);
             return;
+        }
 
         FPSPlayerController player = netObj.GetComponent<FPSPlayerController>();
         if (player == null || player.OwnerClientId != senderId)
+        {
+            RejectPickupPredictionClientRpc(senderId);
             return;
+        }
 
         if (player.HasHeldItem && player.CurrentlyHeldItem != this)
+        {
+            RejectPickupPredictionClientRpc(senderId);
             return;
+        }
 
         float maxRange = player.InteractRange;
         float sqrDist = (player.transform.position - transform.position).sqrMagnitude;
         if (sqrDist > maxRange * maxRange + 2f)
+        {
+            RejectPickupPredictionClientRpc(senderId);
+            return;
+        }
+
+        if (!ServerTryGiveToPlayer(player))
+            RejectPickupPredictionClientRpc(senderId);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void RejectPickupPredictionClientRpc(ulong targetClientId)
+    {
+        if (NetworkManager.Singleton == null || NetworkManager.Singleton.LocalClientId != targetClientId)
             return;
 
-        ServerTryGiveToPlayer(player);
+        if (!IsHeld && currentHolder != null)
+            DetachLocally();
     }
 
     /// <summary>
@@ -227,7 +295,7 @@ public class PickupItem : Interactable
         if (!IsServer || !IsSpawned || player == null || !player.IsSpawned)
             return false;
 
-        if (IsHeld || !CanBePickedUp)
+        if (IsHeld || IsStationLocked || !CanBePickedUp)
             return false;
 
         if (player.HasHeldItem && player.CurrentlyHeldItem != this)
@@ -281,8 +349,13 @@ public class PickupItem : Interactable
         ServerSetStationSlot(null);
         ServerSetIngredientRack(null);
         isLockedInPlace.Value = false;
+
+        Vector3 releasePos = transform.position;
+        Quaternion releaseRot = transform.rotation;
+
         holderClientId.Value = NoHolder;
         DetachLocally();
+        ServerFlushReleaseTransform(releasePos, releaseRot);
 
         if (rb != null)
         {
@@ -298,10 +371,10 @@ public class PickupItem : Interactable
         ServerSetStationSlot(null);
         ServerSetIngredientRack(null);
         isLockedInPlace.Value = false;
-        transform.SetPositionAndRotation(position, rotation);
 
         holderClientId.Value = NoHolder;
         DetachLocally();
+        ServerFlushReleaseTransform(position, rotation);
 
         if (rb != null)
         {
@@ -311,9 +384,39 @@ public class PickupItem : Interactable
         }
     }
 
+    private void ServerFlushReleaseTransform(Vector3 position, Quaternion rotation)
+    {
+        transform.SetPositionAndRotation(position, rotation);
+
+        if (netTransform != null && IsSpawned)
+        {
+            netTransform.enabled = true;
+            // o tp dá reset ao "interpolation buffer" assim n dá snap da posição inicial
+            netTransform.Teleport(position, rotation, transform.localScale);
+        }
+
+        if (IsSpawned)
+            SyncReleasedTransformClientRpc(position, rotation);
+    }
+
+    [Rpc(SendTo.NotServer)]
+    private void SyncReleasedTransformClientRpc(Vector3 position, Quaternion rotation)
+    {
+        if (IsHeld)
+            return;
+
+        transform.SetPositionAndRotation(position, rotation);
+    }
+
     private void OnLockedInPlaceChanged(bool previous, bool current)
     {
         UpdatePhysicalState();
+    }
+
+    private void OnStationLockedChanged(bool previous, bool current)
+    {
+        if (current)
+            OnFocusExit();
     }
 
     private void OnHolderChanged(ulong previous, ulong current)
@@ -362,7 +465,9 @@ public class PickupItem : Interactable
             rb.isKinematic = true;
         }
 
-        if (netTransform != null) netTransform.enabled = false;
+        // networktransform fica ligado no server e desligado no cliente, mais simples.
+        if (netTransform != null && !IsServer)
+            netTransform.enabled = false;
 
         Transform targetHold = player.HeldPosition;
         if (targetHold != null) transform.SetPositionAndRotation(targetHold.position, targetHold.rotation);
@@ -421,7 +526,7 @@ public class PickupItem : Interactable
 
         if (netTransform != null)
         {
-            netTransform.enabled = !isHeld;
+            netTransform.enabled = IsServer || !isHeld;
         }
     }
 
@@ -474,15 +579,7 @@ public class PickupItem : Interactable
         isLockedInPlace.Value = makeKinematic;
         holderClientId.Value = NoHolder;
         DetachLocally();
-
-        if (netTransform != null && IsSpawned)
-        {
-            netTransform.Teleport(position, rotation, transform.localScale);
-        }
-        else
-        {
-            transform.SetPositionAndRotation(position, rotation);
-        }
+        ServerFlushReleaseTransform(position, rotation);
 
         UpdatePhysicalState();
     }

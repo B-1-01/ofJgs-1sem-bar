@@ -41,6 +41,7 @@ public class CocktailPrepStation : Station, IPlacementTarget
     );
 
     private readonly List<CocktailIngredientSource> ingredientSources = new();
+    private readonly List<PickupItem> serverLockedItems = new();
 
     private DrinkContainer currentGlass;
     private CocktailIngredientSource hoveredSource;
@@ -339,6 +340,57 @@ public class CocktailPrepStation : Station, IPlacementTarget
                 ? new NetworkObjectReference(glass.NetworkObject)
                 : default;
         }
+    }
+
+    protected override void OnServerStationEntered(ulong userClientId)
+    {
+        base.OnServerStationEntered(userClientId);
+
+        UnlockServerStationItems();
+
+        LockServerStationItem(currentGlass);
+
+        for (int i = 0; i < ingredientRacks.Count; i++)
+        {
+            CocktailIngredientRack rack = ingredientRacks[i];
+            if (rack == null)
+                continue;
+
+            for (int slot = 0; slot < rack.MaxSlots; slot++)
+                LockServerStationItem(rack.GetContainerAtSlot(slot));
+        }
+
+        for (int i = 0; i < ingredientSlots.Count; i++)
+        {
+            if (ingredientSlots[i] != null)
+                LockServerStationItem(ingredientSlots[i].InstalledContainer);
+        }
+    }
+
+    protected override void OnServerStationExited(ulong previousUserClientId)
+    {
+        UnlockServerStationItems();
+        base.OnServerStationExited(previousUserClientId);
+    }
+
+    private void LockServerStationItem(PickupItem item)
+    {
+        if (item == null || !item.IsSpawned || serverLockedItems.Contains(item))
+            return;
+
+        item.ServerSetStationLocked(true);
+        serverLockedItems.Add(item);
+    }
+
+    private void UnlockServerStationItems()
+    {
+        for (int i = 0; i < serverLockedItems.Count; i++)
+        {
+            if (serverLockedItems[i] != null && serverLockedItems[i].IsSpawned)
+                serverLockedItems[i].ServerSetStationLocked(false);
+        }
+
+        serverLockedItems.Clear();
     }
 
     protected override void OnMinigameStarted()
@@ -827,4 +879,4 @@ public class CocktailPrepStation : Station, IPlacementTarget
             Gizmos.DrawWireSphere(glassRestPoint.position, detectionRadius);
         }
     }
-}
+}

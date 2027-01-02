@@ -34,6 +34,7 @@ public class CocktailIngredientRack : NetworkBehaviour, IPlacementTarget
     private static readonly Color FullColor = new(1f, 0.65f, 0.2f, 0.45f);
 
     private BoxCollider rackCollider;
+    private Station parentStation;
 
     // Fixed-length list (size = maxSlots); default entry means that slot is empty
     private readonly NetworkList<NetworkObjectReference> slotContainerRefs = new();
@@ -114,9 +115,12 @@ public class CocktailIngredientRack : NetworkBehaviour, IPlacementTarget
         }
     }
 
+    private bool IsParentStationInUse => parentStation != null && parentStation.IsInUse;
+
     private void Awake()
     {
         rackCollider = GetComponent<BoxCollider>();
+        parentStation = GetComponentInParent<Station>();
     }
 
     private void OnValidate()
@@ -250,7 +254,7 @@ public class CocktailIngredientRack : NetworkBehaviour, IPlacementTarget
 
     public bool CanAcceptHeldItem(PickupItem item)
     {
-        if (!IsSpawned || item is not IngredientContainer container || !container.IsSpawned)
+        if (!IsSpawned || IsParentStationInUse || item is not IngredientContainer container || !container.IsSpawned)
             return false;
 
         if (container.IsEmpty)
