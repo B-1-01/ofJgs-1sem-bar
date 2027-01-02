@@ -63,6 +63,13 @@ public class Station : Interactable
         base.OnNetworkDespawn();
         currentUserId.OnValueChanged -= OnStationUserChanged;
 
+        if (IsServer && IsInUse)
+        {
+            ulong previousUser = currentUserId.Value;
+            currentUserId.Value = NoUser;
+            OnServerStationExited(previousUser);
+        }
+
         if (IsServer && NetworkManager != null) NetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
         if (isUsingStationLocally) RestoreLocalPlayerControls();
     }
@@ -107,6 +114,7 @@ public class Station : Interactable
             return;
 
         currentUserId.Value = senderId;
+        OnServerStationEntered(senderId);
     }
 
     protected virtual void Update()
@@ -134,6 +142,7 @@ public class Station : Interactable
         ulong senderId = rpcParams.Receive.SenderClientId;
         if (!IsUsedBy(senderId)) return;
         currentUserId.Value = NoUser;
+        OnServerStationExited(senderId);
     }
 
     private void OnStationUserChanged(ulong previousUser, ulong newUser)
@@ -204,6 +213,10 @@ public class Station : Interactable
         }
     }
 
+    protected virtual void OnServerStationEntered(ulong userClientId) { }
+
+    protected virtual void OnServerStationExited(ulong previousUserClientId) { }
+
     protected virtual void OnMinigameStarted() { }
 
     protected virtual void OnMinigameExited()
@@ -218,7 +231,11 @@ public class Station : Interactable
 
     private void OnClientDisconnected(ulong clientId)
     {
-        if (IsUsedBy(clientId)) currentUserId.Value = NoUser;
+        if (IsUsedBy(clientId))
+        {
+            currentUserId.Value = NoUser;
+            OnServerStationExited(clientId);
+        }
     }
 
     /// <summary>

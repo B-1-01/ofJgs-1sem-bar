@@ -29,6 +29,7 @@ public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
     private static readonly Color NeedsReplacementColor = new(1f, 0.3f, 0.2f, 0.45f);
 
     private BoxCollider slotCollider;
+    private Station parentStation;
 
     private readonly NetworkVariable<NetworkObjectReference> installedContainerRef = new(
         default,
@@ -135,9 +136,12 @@ public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
         }
     }
 
+    private bool IsParentStationInUse => parentStation != null && parentStation.IsInUse;
+
     private void Awake()
     {
         slotCollider = GetComponent<BoxCollider>();
+        parentStation = GetComponentInParent<Station>();
     }
 
     private void OnValidate()
@@ -194,6 +198,9 @@ public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
     public bool CanAcceptItem(PickupItem item)
     {
         if (item == null || !item.IsSpawned)
+            return false;
+
+        if (IsParentStationInUse)
             return false;
 
         // Current container has to be removed before putting a new one
@@ -271,7 +278,7 @@ public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
         if (!IsSpawned || player == null || !player.IsSpawned || !player.IsOwner)
             return;
 
-        if (player.HasHeldItem || !HasInstalledContainer)
+        if (IsParentStationInUse || player.HasHeldItem || !HasInstalledContainer)
             return;
 
         RequestRemoveInstalledItemRpc(player.NetworkObjectId);
@@ -280,7 +287,7 @@ public class StationIngredientSlot : NetworkBehaviour, IPlacementTarget
     [Rpc(SendTo.Server)]
     private void RequestRemoveInstalledItemRpc(ulong playerObjectId, RpcParams rpcParams = default)
     {
-        if (!IsServer || !IsSpawned)
+        if (!IsServer || !IsSpawned || IsParentStationInUse)
             return;
 
         ulong senderId = rpcParams.Receive.SenderClientId;
