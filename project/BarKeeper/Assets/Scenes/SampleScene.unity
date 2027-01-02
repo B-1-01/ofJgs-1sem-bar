@@ -1045,6 +1045,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   orderManager: {fileID: 635462618}
   startingBalance: 0
+  minMoneyAmount: -1000
 --- !u!1 &263775760
 GameObject:
   m_ObjectHideFlags: 0
